@@ -3,6 +3,7 @@ import 'package:tugasakhir/screens/create_recipe_screen.dart';
 import 'package:tugasakhir/screens/favorite_screen.dart';
 import 'package:tugasakhir/screens/home_screen.dart';
 import 'package:tugasakhir/screens/profile_screen.dart';
+import 'package:tugasakhir/screens/search_screen.dart';
 
 void main() {
   runApp(const MainApp());
@@ -16,7 +17,7 @@ class MainApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Pantry Pick',
-      home: MainScreen(),
+      home: SearchScreen(),
     );
   }
 }
