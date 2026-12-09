@@ -40,9 +40,7 @@ class _MainScreenState extends State<MainScreen> {
   ];
   @override
   Widget build(BuildContext context) {
-    // TODO: implement build
     return Scaffold(
-      //TODO 2. Buat properti body berupa widget yang ditampilkan
       body: _screens[_currentIndex],
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _currentIndex,
@@ -51,17 +49,36 @@ class _MainScreenState extends State<MainScreen> {
             _currentIndex = index;
           });
         },
-        items: [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
+        // Wajib ditambahkan jika item berjumlah 4 atau lebih agar warna muncul
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: const Color(0xFFFFFFFF), // Latar putih bersih
+        selectedItemColor: const Color(0xFF3E5245), // Hijau sage tua saat aktif
+        unselectedItemColor: const Color(
+          0xFF9AA59E,
+        ), // Abu-abu kehijauan saat tidak aktif
+        selectedLabelStyle: const TextStyle(fontFamily: 'Viga', fontSize: 12),
+        unselectedLabelStyle: const TextStyle(fontFamily: 'Viga', fontSize: 11),
+        items: const [
           BottomNavigationBarItem(
-            icon: Icon(Icons.favorite),
+            icon: Icon(Icons.home_outlined),
+            activeIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.favorite_border),
+            activeIcon: Icon(Icons.favorite),
             label: 'Favorite',
           ),
           BottomNavigationBarItem(
-            icon: Icon(Icons.add),
+            icon: Icon(Icons.add_circle_outline),
+            activeIcon: Icon(Icons.add_circle),
             label: 'Create Recipe',
           ),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profile'),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.person_outline),
+            activeIcon: Icon(Icons.person),
+            label: 'Profile',
+          ),
         ],
       ),
     );
