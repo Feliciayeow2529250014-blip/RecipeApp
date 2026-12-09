@@ -16,6 +16,7 @@ class MainApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Pantry Pick',
+      theme: ThemeData(fontFamily: 'Viga'),
       home: MainScreen(),
     );
   }
