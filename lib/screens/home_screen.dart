@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pantrypick/screens/search_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -84,20 +85,30 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 child: TextField(
-                  decoration: InputDecoration(
+                  readOnly: true,
+                  canRequestFocus: false,
+                  decoration: const InputDecoration(
                     hintText: 'Search recipes or ingredients',
                     hintStyle: TextStyle(
-                      color: Color(0xFF757774), 
-                      fontSize: 15
+                      color: Color(0xFF757774),
+                      fontSize: 15,
                     ),
                     prefixIcon: Icon(
-                      Icons.search, 
-                      color: Color(0xFF3E5E48), 
-                      size: 24
+                      Icons.search,
+                      color: Color(0xFF3E5E48),
+                      size: 24,
                     ),
                     border: InputBorder.none,
                     contentPadding: EdgeInsets.symmetric(vertical: 14),
                   ),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const SearchScreen(),
+                      ),
+                    );
+                  },
                 ),
               ),
 
