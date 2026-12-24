@@ -1,4 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:pantrypick/main.dart';
+import 'package:pantrypick/screens/register_screen.dart';
+import 'package:pantrypick/services/database_manager.dart' as database;
+import 'package:pantrypick/widgets/error_message.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -8,10 +14,125 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
+  final db = database.DatabaseManager();
+
+  String _errorTextEmail = '';
+  String _errorTextPassword = '';
+  bool _isLoading = false;
+
   bool _obscurePassword = true;
+
+  void showErrorSnackBar(String message) {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        duration: Duration(seconds: 2),
+        backgroundColor: Colors.redAccent,
+      ),
+    );
+  }
+
+  void login() async {
+    String email = _emailController.text;
+    String password = _passwordController.text;
+
+    setState(() {
+      if(email.isEmpty){
+        _errorTextEmail = ErrorMessage.emailNoInput;
+      } else if(email.contains(RegExp(r'\s'))){
+        _errorTextEmail = ErrorMessage.emailContainSpace;
+      } else {
+        _errorTextEmail = '';
+      }
+
+      if(password.isEmpty){
+        _errorTextPassword = ErrorMessage.passwordNoInput;
+      } else if(!password.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))){
+        _errorTextPassword = ErrorMessage.passwordMin1Symbol;
+      } else if(password.length < 8){
+        _errorTextPassword = ErrorMessage.passwordMin8Character;
+      } else {
+        _errorTextPassword = '';
+      }
+    });
+
+    if(_errorTextEmail.isNotEmpty || _errorTextPassword.isNotEmpty){
+      return;
+    }
+
+    // Set isLoading jadi true untuk proses login agar user tidak dapat spam button Login
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      // Memanggil method untuk login berdasarkan input data user
+      await db.login(email.trim(), password);
+
+      if (!mounted) return;
+
+      // Jika email dan password benar, Arahkan user ke MainScreen
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => MainScreen()),
+        (route) => false,
+      );
+      // Case ketika tidak ada koneksi internet di perangkat user
+    } on SocketException {
+      if(!mounted) return;
+      // Menampilkan pesan error melalui SnackBar
+      showErrorSnackBar('No internet connection. Please check your network and try again.');
+      // Case ketika server supabase sedang ganggauan atau koneksi internet buruk
+    } on AuthRetryableFetchException {
+      if(!mounted) return;
+      // Menampilkan pesan error melalui SnackBar
+      showErrorSnackBar('Unable to connect to server. Please check your internet connection.');
+      // Case ketika server supabase merespon login user dan mengembalikan respon berupa error
+    } on AuthException catch (e) {
+      if(!mounted) return;
+      String errorMessage = '';
+      switch(e.code){
+        // Email atau Password salah
+        case 'invalid_credentials':
+          errorMessage = 'Email or Password is invalid.';
+          break;
+        // Terlalu banyak percobaan gagal
+        case 'over_request_rate_limit':
+          errorMessage = 'Too many request. Retry after 5 minutes.';
+          break;
+        // Koneksi internet lambat atau server supabase terlambat respon
+        case 'request_timeout':
+          errorMessage = 'Request timeout. Try again.';
+          break;
+        // Tidak ada error yang diberikan (Kemungkinan besar karena saat proses login, tiba-tiba koneksi internet terputus)
+        default:
+          errorMessage = 'Login failed. Try again.';
+          break;
+      }
+      // Menampilkan pesan error melalui SnackBar
+      showErrorSnackBar(errorMessage);
+    } catch (e) {
+      if(!mounted) return;
+      // Menampilkan pesan error melalui SnackBar
+      showErrorSnackBar('An error occurred. Try again.');
+    } finally {
+      if(mounted) {
+        setState((){
+          _isLoading = false;
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -121,6 +242,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     color: Color(0xFF8C8E89), 
                     fontSize: 15
                   ),
+                  errorText: _errorTextEmail.isNotEmpty ? _errorTextEmail : null,
                   filled: true,
                   fillColor: Color(0xFFFCFCFA),
                   contentPadding: EdgeInsets.symmetric(
@@ -173,6 +295,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     color: Color(0xFF8C8E89), 
                     fontSize: 15
                   ),
+                  errorText: _errorTextPassword.isNotEmpty ? _errorTextPassword : null,
                   filled: true,
                   fillColor: Color(0xFFFCFCFA),
                   contentPadding: EdgeInsets.symmetric(
@@ -213,9 +336,7 @@ class _LoginScreenState extends State<LoginScreen> {
               SizedBox(
                 height: 54,
                 child: ElevatedButton(
-                  onPressed: () {
-                    // Navigator untuk Proses Backend Login
-                  },
+                  onPressed: _isLoading ? null : () => login(),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Color(0xFF43614A),
                     foregroundColor: Colors.white,
@@ -224,7 +345,28 @@ class _LoginScreenState extends State<LoginScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  child:  Text(
+                  child: _isLoading ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Loading...', 
+                        style: TextStyle(
+                          fontFamily: 'Viga'
+                        )
+                      ),
+
+                      SizedBox(width: 10),
+
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ) : Text(
                     'Log in',
                     style: TextStyle(
                       fontFamily: 'Viga',
@@ -254,7 +396,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   GestureDetector(
                     onTap: () {
-                      // Navigator untuk Mengarahkan ke Halaman Register
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(builder: (context) => RegisterScreen()),
+                      );
                     },
                     child:  Text(
                       'Register',

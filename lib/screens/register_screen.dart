@@ -1,4 +1,10 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:pantrypick/screens/login_screen.dart';
+import 'package:pantrypick/services/database_manager.dart' as database;
+import 'package:pantrypick/widgets/error_message.dart';
+import 'package:pantrypick/main.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -13,7 +19,155 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
+  final db = database.DatabaseManager();
+
+  String _errorTextName = '';
+  String _errorTextUsername = '';
+  String _errorTextEmail = '';
+  String _errorTextPassword = '';
+  bool _isLoading = false;
+
   bool _obscurePassword = true;
+
+  void showErrorSnackBar(String message) {
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.all(16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        duration: Duration(seconds: 2),
+        backgroundColor: Colors.redAccent,
+      ),
+    );
+  }
+
+  void register() async {
+    String name = _nameController.text;
+    String username = _usernameController.text;
+    String email = _emailController.text;
+    String password = _passwordController.text;
+
+    setState(() {
+      if(name.isEmpty){
+        _errorTextName = ErrorMessage.nameNoInput;
+      } else {
+        _errorTextName = '';
+      }
+
+      if(username.isEmpty){
+        _errorTextUsername = ErrorMessage.usernameNoInput;
+      } else if(username.contains(RegExp(r'\s'))){
+        _errorTextUsername = ErrorMessage.usernameContainSpace;
+      } else if(username.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))){
+        _errorTextUsername = ErrorMessage.usernameContainSymbol;
+      } else {
+        _errorTextUsername = '';
+      }
+
+      if(email.isEmpty){
+        _errorTextEmail = ErrorMessage.emailNoInput;
+      } else if(email.contains(RegExp(r'\s'))){
+        _errorTextEmail = ErrorMessage.emailContainSpace;
+      } else {
+        _errorTextEmail = '';
+      }
+
+      if(password.isEmpty){
+        _errorTextPassword = ErrorMessage.passwordNoInput;
+      } else if(!password.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))){
+        _errorTextPassword = ErrorMessage.passwordMin1Symbol;
+      } else if(password.length < 8){
+        _errorTextPassword = ErrorMessage.passwordMin8Character;
+      } else {
+        _errorTextPassword = '';
+      }
+    });
+
+    if(_errorTextName.isNotEmpty || _errorTextUsername.isNotEmpty || _errorTextEmail.isNotEmpty || _errorTextPassword.isNotEmpty){
+      return;
+    }
+
+    // Set isLoading jadi true untuk proses register agar user tidak dapat spam button Create Account
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      bool usernameExist = await db.checkUsernameExist(username.toLowerCase());
+      bool emailExist = await db.checkEmailExist(email.toLowerCase());
+      
+      if(!mounted) return;
+
+      if(usernameExist || emailExist) {
+        setState(() {
+          _errorTextUsername = usernameExist ? ErrorMessage.usernameAlreadyTaken : '';
+          _errorTextEmail = emailExist ? ErrorMessage.emailAlreadyTaken : '';
+        });
+        return;
+      }
+
+      // Proses register ke databse menggunakan input data user
+      bool success = await db.register(name, username.toLowerCase(), email.toLowerCase(), password);
+
+      if(!mounted) return;
+
+      // Jika registrasi berhasil, arahkan user ke MainScreen
+      if(success) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => MainScreen()),
+          (route) => false,
+        );
+      } else {
+        // Case ketika gagal registrasi (register mengembalikan nilai false)
+        showErrorSnackBar('Registration failed. Please try again.');
+      }
+      // Case ketika tidak ada koneksi internet di perangkat user
+    } on SocketException {
+      if(!mounted) return;
+      // Menampilkan pesan error melalui SnackBar
+      showErrorSnackBar('No internet connection. Please check your network and try again.');
+      // Case ketika server supabase sedang ganggauan atau koneksi internet buruk
+    } on AuthRetryableFetchException {
+      if(!mounted) return;
+      // Menampilkan pesan error melalui SnackBar
+      showErrorSnackBar('Unable to connect to server. Please check your internet connection.');
+      // Case ketika server supabase merespon login user dan mengembalikan respon berupa error
+    } on AuthException catch (e) {
+      if(!mounted) return;
+      String errorMessage;
+      switch (e.code) {
+        // Terlalu banyak percobaan gagal
+        case 'over_request_rate_limit':
+          errorMessage = 'Too many requests. Please try again later.';
+          break;
+         // Koneksi internet lambat atau server supabase terlambat respon
+        case 'request_timeout':
+          errorMessage = 'Request timeout. Try again.';
+          break;
+        // Tidak ada error yang diberikan (Kemungkinan besar karena saat proses login, tiba-tiba koneksi internet terputus)
+        default:
+          errorMessage = 'Registration failed. Try again.';
+          break;
+      }
+      // Menampilkan pesan error melalui SnackBar
+      showErrorSnackBar(errorMessage);
+    } catch (e) {
+      if(!mounted) return;
+      // Menampilkan pesan error melalui SnackBar
+      showErrorSnackBar('An error occurred. Try again.');
+    } finally {
+      if(mounted) {
+        setState((){ 
+          _isLoading = false;
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -126,6 +280,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     color: Color(0xFF8C8E89), 
                     fontSize: 15
                   ),
+                  errorText: _errorTextName.isNotEmpty ? _errorTextName : null,
                   filled: true,
                   fillColor: Color(0xFFFCFCFA),
                   contentPadding: EdgeInsets.symmetric(
@@ -180,6 +335,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     color: Color(0xFF8C8E89), 
                     fontSize: 15
                   ),
+                  errorText: _errorTextUsername.isNotEmpty ? _errorTextUsername : null,
                   filled: true,
                   fillColor: Color(0xFFFCFCFA),
                   contentPadding: EdgeInsets.symmetric(
@@ -233,6 +389,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     color: Color(0xFF8C8E89), 
                     fontSize: 15
                   ),
+                  errorText: _errorTextEmail.isNotEmpty ? _errorTextEmail : null,
                   filled: true,
                   fillColor: Color(0xFFFCFCFA),
                   contentPadding: EdgeInsets.symmetric(
@@ -286,6 +443,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     color: Color(0xFF8C8E89), 
                     fontSize: 15
                   ),
+                  errorText: _errorTextPassword.isNotEmpty ? _errorTextPassword : null,
                   filled: true,
                   fillColor: Color(0xFFFCFCFA),
                   contentPadding: EdgeInsets.symmetric(
@@ -324,9 +482,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               SizedBox(
                 height: 54,
                 child: ElevatedButton(
-                  onPressed: () {
-                    // Navigator untuk Proses Backend Register
-                  },
+                  onPressed: _isLoading ? null : () => register(),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Color(0xFF43614A),
                     foregroundColor: Colors.white,
@@ -335,16 +491,37 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  child: Text(
-                    'Create account',
-                    style: TextStyle(
-                      fontFamily: 'Viga',
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+                  child: _isLoading ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Loading...', 
+                        style: TextStyle(
+                          fontFamily: 'Viga'
+                        )
+                      ),
+
+                      SizedBox(width: 10),
+
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ) : Text(
+                        'Create account',
+                        style: TextStyle(
+                          fontFamily: 'Viga',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
 
               SizedBox(height: 24),
 
@@ -365,7 +542,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                   GestureDetector(
                     onTap: () {
-                      // Navigator untuk Mengarahkan ke Halaman Login
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(builder: (context) => LoginScreen()),
+                      );
                     },
                     child: Text(
                       'Log in',
