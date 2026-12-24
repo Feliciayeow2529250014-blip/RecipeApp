@@ -10,6 +10,9 @@ dependencies:
   flutter:
     sdk: flutter
 
+  supabase_flutter: ^2.18.6
+  flutter_dotenv: ^6.0.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -21,6 +24,7 @@ flutter:
 
   assets:
     - images/
+    - .env
 
   fonts:
     - family: Viga

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:pantrypick/screens/login_screen.dart';
+import 'package:pantrypick/services/database_manager.dart' as database;
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -8,13 +10,26 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  final db = database.DatabaseManager();
+
   // Data profil disimpan dalam state agar siap diedit nanti
   String fullName = 'Jane Doe';
   String username = '@janedoe';
-  String bio =
-      'Sharing seasonal recipes, pantry staples, and kitchen notes from my home kitchen.';
+  String bio = 'Sharing seasonal recipes, pantry staples, and kitchen notes from my home kitchen.';
   String email = 'jane.doe@example.com';
   String location = 'Portland';
+
+  Future<void> signOut() async {
+    await db.signOut();
+
+    if(!mounted) return;
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => const LoginScreen()),
+      (route) => false,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -183,6 +198,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ListTile(
                       leading: CircleAvatar(child: Icon(Icons.shield_outlined)),
                       title: Text('Privacy & terms'),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // 6. CONTAINER LOGOUT
+              Container(
+                decoration: _boxDecoration(),
+                child: Column(
+                  children: [
+                    ListTile(
+                      leading: CircleAvatar(child: Icon(Icons.logout)),
+                      title: Text('Logout'),
+                      onTap: () {
+                        signOut();
+                      }
                     ),
                   ],
                 ),
