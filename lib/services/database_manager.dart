@@ -17,7 +17,7 @@ class DatabaseManager {
   // Method untuk cek apakah data yang diminta sudah ada di database atau belum
   Future<bool> checkUsernameExist(String username) async {
     try{
-      final bool exists = await supabase.rpc('usernameExist', params: {'inputusername': username});
+      final bool exists = await supabase.rpc('usernameexist', params: {'inputusername': username});
 
       if(exists){
         return true;
@@ -33,7 +33,7 @@ class DatabaseManager {
   // Method untuk cek apakah data yang diminta sudah ada di database atau belum
   Future<bool> checkEmailExist(String email) async {
     try{
-      final bool exists = await supabase.rpc('emailExist', params: {'inputemail': email});
+      final bool exists = await supabase.rpc('emailexist', params: {'inputemail': email});
 
       if(exists){
         return true;
@@ -87,7 +87,7 @@ class DatabaseManager {
   // Method untuk update data user
   Future<bool> updateDataUser(String username, String name,String gender, String? image, String? bio, String? location) async {
     try {
-      final result = await supabase.rpc('updateDataUser', params: {
+      final result = await supabase.rpc('updatedatauser', params: {
         'inputusername': username,
         'inputfullname': name,
         'inputgender': gender,
@@ -110,7 +110,7 @@ class DatabaseManager {
   // Method untuk delete data user
   Future<bool> deleteDataUser() async {
     try {
-      final result = await supabase.rpc('deleteDataUser');
+      final result = await supabase.rpc('deletedatauser');
 
       if(result) {
         return true;
@@ -126,7 +126,7 @@ class DatabaseManager {
   // Method untuk menambahkan recipe ke daftar saved
   Future<bool> addSavedRecipes(String idRecipes) async {
     try {
-      final result = await supabase.rpc('addSavedRecipes', params: {'inputrecipes': idRecipes});
+      final result = await supabase.rpc('addsavedrecipes', params: {'inputrecipes': idRecipes});
 
       if(result) {
         return true;
@@ -142,7 +142,7 @@ class DatabaseManager {
   // Method untuk menghapus recipe dari daftar saved
   Future<bool> removeSavedRecipes(String idRecipes) async {
     try {
-      final result = await supabase.rpc('removeSavedRecipes', params: {'inputrecipes': idRecipes});
+      final result = await supabase.rpc('removesavedrecipes', params: {'inputrecipes': idRecipes});
 
       if(result) {
         return true;
@@ -158,7 +158,7 @@ class DatabaseManager {
   // Method untuk mendapatkan total daftar saved recipe
   Future<int> getSavedRecipesCount(String idUser) async {
     try {
-      final recipesCount = await supabase.rpc('getSavedRecipesCount', params: {'inputuser': idUser });
+      final recipesCount = await supabase.rpc('getsavedrecipescount', params: {'inputuser': idUser });
 
       return recipesCount;
     } catch (e) {
@@ -170,7 +170,7 @@ class DatabaseManager {
   // Method untuk menambahkan follower ke total follower user yang difollow
   Future<bool> addUserFollower(String idUserFollowing) async {
     try {
-      final result = await supabase.rpc('addUserFollower', params: {'inputuserfollowing': idUserFollowing });
+      final result = await supabase.rpc('adduserfollower', params: {'inputuserfollowing': idUserFollowing });
 
       return result;
     } catch (e) {
@@ -182,7 +182,7 @@ class DatabaseManager {
   // Method untuk menghapus follower dari total follower user yang difollow
   Future<bool> removeUserFollower(String idUserFollowing) async {
     try {
-      final result = await supabase.rpc('removeUserFollower', params: {'inputuserfollowing': idUserFollowing });
+      final result = await supabase.rpc('removeuserfollower', params: {'inputuserfollowing': idUserFollowing });
 
       return result;
     } catch (e) {
@@ -194,7 +194,7 @@ class DatabaseManager {
   // Method untuk mendapatkan total follower user
   Future<int> getFollowersCount(String idUser) async {
     try {
-      final followersCount = await supabase.rpc('getFollowersCount', params: {'inputuser': idUser });
+      final followersCount = await supabase.rpc('getfollowerscount', params: {'inputuser': idUser });
 
       return followersCount;
     } catch (e) {
@@ -206,7 +206,7 @@ class DatabaseManager {
   // Method untuk mendapatkan total user yang difollow
   Future<int> getFollowingCount(String idUser) async {
     try {
-      final followersCount = await supabase.rpc('getFollowingCount', params: {'inputuser': idUser });
+      final followersCount = await supabase.rpc('getfollowingcount', params: {'inputuser': idUser });
 
       return followersCount;
     } catch (e) {
@@ -218,7 +218,7 @@ class DatabaseManager {
   // Method untuk menambahkan recipe
   Future<bool> addRecipe(String title, String description, String instructions, String image, int cooking_time, List ingredients, String category) async {
     try {
-      final result = await supabase.rpc('addRecipe', params: {
+      final result = await supabase.rpc('addrecipe', params: {
         'inputtitle': title,
         'inputdescription': description,
         'inputimage': image,
@@ -242,7 +242,7 @@ class DatabaseManager {
   // Method untuk mengupdate recipe
   Future<bool> updateRecipe(String recipe, String title, String description, String instructions, String image, int cooking_time, List ingredients, String category) async {
     try {
-      final result = await supabase.rpc('updateRecipe', params: {
+      final result = await supabase.rpc('updaterecipe', params: {
         'inputrecipe': recipe,
         'inputtitle': title,
         'inputdescription': description,
@@ -267,7 +267,7 @@ class DatabaseManager {
   // Method untuk menghapus recipe
   Future<bool> removeRecipe(String idRecipe) async {
     try {
-      final result = await supabase.rpc('removeRecipe', params: {'inputrecipe': idRecipe});
+      final result = await supabase.rpc('removerecipe', params: {'inputrecipe': idRecipe});
 
       if(result) {
         return true;
@@ -283,7 +283,7 @@ class DatabaseManager {
   // Method untuk mendapatkan total recipe yang dibuat/post
   Future<int> getRecipesCount(String idUser) async {
     try {
-      final recipesCount = await supabase.rpc('getRecipesCount', params: {'inputuser': idUser });
+      final recipesCount = await supabase.rpc('getrecipescount', params: {'inputuser': idUser });
 
       return recipesCount;
     } catch (e) {
@@ -295,7 +295,7 @@ class DatabaseManager {
   // Method untuk menambahkan likes ke recipe
   Future<bool> addLikeRecipes(String idRecipes) async {
     try {
-      final result = await supabase.rpc('addLikeRecipes', params: {'inputrecipes': idRecipes});
+      final result = await supabase.rpc('addlikerecipes', params: {'inputrecipes': idRecipes});
 
       if(result) {
         return true;
@@ -311,7 +311,7 @@ class DatabaseManager {
   // Method untuk menghapus like dari recipe
   Future<bool> removeLikeRecipes(String idRecipes) async {
     try {
-      final result = await supabase.rpc('removeLikeRecipes', params: {'inputrecipes': idRecipes});
+      final result = await supabase.rpc('removelikerecipes', params: {'inputrecipes': idRecipes});
 
       if(result) {
         return true;
@@ -327,7 +327,7 @@ class DatabaseManager {
   // Method untuk mendapatkan total daftar liked
   Future<int> getLikeRecipesCount(String idUser) async {
     try {
-      final recipesCount = await supabase.rpc('getLikeRecipesCount', params: {'inputuser': idUser });
+      final recipesCount = await supabase.rpc('getlikerecipescount', params: {'inputuser': idUser });
 
       return recipesCount;
     } catch (e) {
@@ -339,7 +339,7 @@ class DatabaseManager {
   // Method untuk mendapatkan top 3 recipe dengan like terbanyak
   Future<List> getTopLikedRecipes() async {
     try {
-      final List<dynamic> result = await supabase.rpc('getTopLikedRecipes');
+      final List<dynamic> result = await supabase.rpc('gettoplikedrecipes');
       return List.from(result);
     } catch (e) {
       print("Failed to Get Top Liked Recipes\nError: " + e.toString());
@@ -350,7 +350,7 @@ class DatabaseManager {
   // Method untuk mendapatkan top 3 user dengan follower terbanyak
   Future<List> getTopUserFollowers() async {
     try {
-      final List<dynamic> result = await supabase.rpc('getTopUserFollowers');
+      final List<dynamic> result = await supabase.rpc('gettopuserfollowers');
       return List.from(result);
     } catch (e) {
       print("Failed to Get Top User Followers\nError: " + e.toString());
@@ -361,7 +361,7 @@ class DatabaseManager {
   // Method untuk mendapatkan top 3 rekomendasi recipe berdasarkan ingredient dan category yang sering muncul dari daftar saved
   Future<List> getRecommendedRecipes() async {
     try {
-      final List<dynamic> result = await supabase.rpc('getRecommendedRecipes');
+      final List<dynamic> result = await supabase.rpc('getrecommendedrecipes');
       return List.from(result);
     } catch (e) {
       print("Failed to Get Top Recomended Recipes\nError: " + e.toString());
@@ -370,14 +370,9 @@ class DatabaseManager {
   }
 
   // Method untuk mencari nama ingredients berdasarkan query
- Future<List<String>> searchIngredients(String query) async {
+  Future<List<String>> searchIngredients(String query) async {
     try {
-      final List<dynamic> result = await supabase
-          .from('ingredients')
-          .select('name')
-          .ilike('name', '%${query.trim()}%')
-          .order('name')
-          .limit(20);
+      final List<dynamic> result = await supabase.rpc('searchingredients', params: {'query': query });
 
       return result
           .map((row) => row['name'] as String)
@@ -390,70 +385,15 @@ class DatabaseManager {
   }
 
   // Method untuk mencari recipes berdasarkan nama dan ingredients
-  Future<List<Map<String, dynamic>>> searchRecipes({
-    String? name,
-    List<String> ingredients = const [],
-    bool matchAllIngredients = true,
-  }) async {
+  Future<List<Map<String, dynamic>>> searchRecipes({ String? name, List<String> ingredients = const [], bool matchAllIngredients = true }) async {
     try {
-      final recipeName = name?.trim() ?? '';
-      final selectedIngredients = ingredients
-          .map((ingredient) => ingredient.trim())
-          .where((ingredient) => ingredient.isNotEmpty)
-          .toSet()
-          .toList();
-      Set<String>? matchingRecipeIds;
-
-      if (selectedIngredients.isNotEmpty) {
-        if (matchAllIngredients) {
-          final List<Set<String>> ingredientRecipeIds =
-              await Future.wait<Set<String>>(
-            selectedIngredients.map<Future<Set<String>>>((ingredient) async {
-              final List<dynamic> rows = await supabase
-                  .from('recipe_ingredients')
-                  .select('idRecipes, ingredients!inner(name)')
-                  .eq('ingredients.name', ingredient);
-              return rows.map((row) => row['idRecipes'] as String).toSet();
-            }),
-          );
-
-          for (final recipeIds in ingredientRecipeIds) {
-            if (matchingRecipeIds == null) {
-              matchingRecipeIds = Set<String>.from(recipeIds);
-            } else {
-              matchingRecipeIds.removeWhere(
-                (recipeId) => !recipeIds.contains(recipeId),
-              );
-            }
-          }
-        } else {
-          final List<dynamic> rows = await supabase
-              .from('recipe_ingredients')
-              .select('idRecipes, ingredients!inner(name)')
-              .inFilter('ingredients.name', selectedIngredients);
-          matchingRecipeIds = rows
-              .map((row) => row['idRecipes'] as String)
-              .toSet();
-        }
-
-        if (matchingRecipeIds == null || matchingRecipeIds.length == 0) {
-          return [];
-        }
-      }
-
-      var query = supabase
-          .from('recipes')
-          .select('id, title, description, image_url, cooking_time');
-      if (recipeName.isNotEmpty) {
-        query = query.ilike('title', '%$recipeName%');
-      }
-      if (matchingRecipeIds != null) {
-        query = query.inFilter('id', matchingRecipeIds.toList());
-      }
-
-      final List<dynamic> result = await query.order(
-        'created_at',
-        ascending: false,
+      final List<dynamic> result = await supabase.rpc(
+        'searchrecipes',
+        params: {
+          'name': name?.trim() ?? '',
+          'ingredients_list': ingredients,
+          'match_all': matchAllIngredients,
+        },
       );
       return result
           .map((row) => Map<String, dynamic>.from(row))

@@ -48,21 +48,21 @@ class _MainAppState extends State<MainApp> {
   @override
   Widget build(BuildContext context) {
     // Untuk tes per halaman, Unblok kode ini kalau mau pakai
-    return MaterialApp(
+    /*return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
       ),
       home: SearchScreen(),
-    );
+    );*/
 
-    // return MaterialApp(
-    //   debugShowCheckedModeBanner: false,
-    //   theme: ThemeData(
-    //     useMaterial3: true,
-    //   ),
-    //   home: isSignedIn ? MainScreen() : LoginScreen()
-    // );
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+      ),
+      home: isSignedIn ? MainScreen() : LoginScreen()
+    );
   }
 }
 

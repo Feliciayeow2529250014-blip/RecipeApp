@@ -95,7 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
       width: 68,
       height: 68,
       color: const Color(0xFFE2ECE4),
-      child: const Icon(Icons.restaurant, color: Color(0xFF2F523B)),
+      child: Image.network('https://res.cloudinary.com/dhioydtjj/image/upload/v1798363844/images_cwqb8n.jpg'),
     );
 
     if (imageUrl == null || imageUrl.isEmpty) {
