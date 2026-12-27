@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pantrypick/services/database_manager.dart';
 import 'package:pantrypick/screens/search_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -9,60 +10,112 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // Data Dummy: Popular Recipes
-  List popularRecipes = [
-    {
-      'name': 'Roasted Vegetable Quinoa Bowl',
-      'stats': {
-        'likes': '1.2k', 
-        'saves': '24'
-      },
-      'image': 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=400',
-    },{
-      'name': 'Creamy Tomato Pasta',
-      'stats': {
-        'likes': '980',
-        'saves': '18'
-      },
-      'image': 'https://images.unsplash.com/photo-1621996346565-e3dbc646d9a9?w=400',
-    },
-  ];
+  final DatabaseManager _database = DatabaseManager();
+  late Future<List<Map<String, dynamic>>> _popularRecipesFuture;
+  late Future<List<Map<String, dynamic>>> _popularCooksFuture;
+  late Future<List<Map<String, dynamic>>> _recommendedRecipesFuture;
 
-  // Data Dummy: Popular Cooks (User)
-  List popularCooks = [
-    {
-      'name': 'ItzLynnn',
-      'stats': {
-        'followers': '103.4k', 
-      },
-      'image': 'https://cdn.discordapp.com/avatars/211987490410725377/79c008d8ddcd2fdca64c1361ef21263b.webp?size=1280',
-    },{
-      'name': 'Feli',
-      'stats': {
-        'followers': '998.3k'
-      },
-      'image': 'https://cdn.discordapp.com/avatars/856719098347782144/8080c899bedef39492c5ca54c4177803.webp?size=1280',
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadHomeData();
+  }
 
-  // Data Dummy: Recomended Recipes
-  List recomendedRecipes = [
-    {
-      'name': 'Braised Chicken Noodles',
-      'stats': {
-        'likes': '9.3k',
-        'saves': '2.3k'
-      },
-      'image': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTNKIdRwCdJ11n2qIehZx7OyN6PjL8b726gR83nzxJtwA&s=10'
-    },{
-      'name': 'Braised Chicken Noodles',
-      'stats': {
-        'likes': '9.3k',
-        'saves': '2.3k'
-      },
-      'image': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTNKIdRwCdJ11n2qIehZx7OyN6PjL8b726gR83nzxJtwA&s=10'
+  void _loadHomeData() {
+    _popularRecipesFuture = _fetchRows(_database.getTopLikedRecipes());
+    _popularCooksFuture = _fetchRows(_database.getTopUserFollowers());
+    _recommendedRecipesFuture = _fetchRows(_database.getRecommendedRecipes());
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchRows(Future<List> request) async {
+    final rows = await request;
+    return rows.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+  }
+
+  String _formatCount(dynamic value) {
+    final count = (value as num?)?.toDouble() ?? 0;
+    if (count >= 1000000) {
+      return '${(count / 1000000).toStringAsFixed(1)}m';
     }
-  ];
+    if (count >= 1000) {
+      return '${(count / 1000).toStringAsFixed(1)}k';
+    }
+    return count.toInt().toString();
+  }
+
+  Widget _buildDataState({
+    required Future<List<Map<String, dynamic>>> future,
+    required VoidCallback onRetry,
+    required String emptyMessage,
+    required Widget Function(List<Map<String, dynamic>>) builder,
+  }) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Padding(
+            padding: EdgeInsets.all(20),
+            child: Center(
+              child: SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                const Text('Failed to load data. Please try again.'),
+                TextButton(onPressed: onRetry, child: const Text('Retry')),
+              ],
+            ),
+          );
+        }
+
+        final rows = snapshot.data ?? [];
+        if (rows.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.all(20),
+            child: Center(child: Text(emptyMessage)),
+          );
+        }
+
+        return builder(rows);
+      },
+    );
+  }
+
+  Widget _buildImage(String? imageUrl) {
+    final placeholder = Container(
+      width: 68,
+      height: 68,
+      color: const Color(0xFFE2ECE4),
+      child: Image.network('https://res.cloudinary.com/dhioydtjj/image/upload/v1798363844/images_cwqb8n.jpg'),
+    );
+
+    if (imageUrl == null || imageUrl.isEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: placeholder,
+      );
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Image.network(
+        imageUrl,
+        width: 68,
+        height: 68,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => placeholder,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -77,12 +130,9 @@ class _HomeScreenState extends State<HomeScreen> {
               // Search Bar Menu
               Container(
                 decoration: BoxDecoration(
-                  color:  Color(0xFFFAFBF7),
+                  color: Color(0xFFFAFBF7),
                   borderRadius: BorderRadius.circular(30),
-                  border: Border.all(
-                    color: Color(0xFFE5E6E1), 
-                    width: 1.2
-                  ),
+                  border: Border.all(color: Color(0xFFE5E6E1), width: 1.2),
                 ),
                 child: TextField(
                   readOnly: true,
@@ -119,10 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 decoration: BoxDecoration(
                   color: Color(0xFFFCFDF9),
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: Color(0xFFE5E6E1), 
-                    width: 1.2
-                  ),
+                  border: Border.all(color: Color(0xFFE5E6E1), width: 1.2),
                 ),
                 child: Column(
                   children: [
@@ -156,7 +203,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                     ),
-                    cardLikedThisMonth()
+                    cardLikedThisMonth(),
                   ],
                 ),
               ),
@@ -168,9 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 decoration: BoxDecoration(
                   color: Color(0xFFFCFDF9),
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color:Color(0xFFE5E6E1), width: 1.2
-                  ),
+                  border: Border.all(color: Color(0xFFE5E6E1), width: 1.2),
                 ),
                 child: Column(
                   children: [
@@ -204,7 +249,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                     ),
-                    cardPopularCook()
+                    cardPopularCook(),
                   ],
                 ),
               ),
@@ -216,10 +261,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 decoration: BoxDecoration(
                   color: Color(0xFFFCFDF9),
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color:Color(0xFFE5E6E1), 
-                    width: 1.2
-                  ),
+                  border: Border.all(color: Color(0xFFE5E6E1), width: 1.2),
                 ),
                 child: Column(
                   children: [
@@ -253,7 +295,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                     ),
-                    cardRecomendedRecipes()
+                    cardRecomendedRecipes(),
                   ],
                 ),
               ),
@@ -266,46 +308,44 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Widget: Card Liked this month
   Widget cardLikedThisMonth() {
+    return _buildDataState(
+      future: _popularRecipesFuture,
+      onRetry: () {
+        setState(() {
+          _popularRecipesFuture = _fetchRows(_database.getTopLikedRecipes());
+        });
+      },
+      emptyMessage: 'No popular recipes yet.',
+      builder: _buildPopularRecipes,
+    );
+  }
+
+  Widget _buildPopularRecipes(List<Map<String, dynamic>> recipes) {
     return ListView.separated(
       shrinkWrap: true,
       physics: NeverScrollableScrollPhysics(),
-      itemCount: popularRecipes.length,
-      separatorBuilder: (context, index) => Divider(
-        height: 1,
-        thickness: 1,
-        color: Color(0xFFECEEE9),
-      ),
+      itemCount: recipes.length,
+      separatorBuilder: (context, index) =>
+          Divider(height: 1, thickness: 1, color: Color(0xFFECEEE9)),
       itemBuilder: (context, index) {
-        final recipe = popularRecipes[index];
+        final recipe = recipes[index];
         return InkWell(
           onTap: () {},
-          borderRadius: index == popularRecipes.length - 1 ? BorderRadius.vertical(bottom: Radius.circular(24)) : BorderRadius.zero,
+          borderRadius: index == recipes.length - 1
+              ? BorderRadius.vertical(bottom: Radius.circular(24))
+              : BorderRadius.zero,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Image.network(
-                    recipe['image'],
-                    width: 68,
-                    height: 68,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      width: 68,
-                      height: 68,
-                      color: Color(0xFFE2ECE4),
-                      child: Icon(Icons.restaurant, color: Color(0xFF2F523B)),
-                    ),
-                  ),
-                ),
+                _buildImage(recipe['image_url'] as String?),
                 SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        recipe['name'],
+                        recipe['title'] as String? ?? '',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -317,7 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Row(
                         children: [
                           Text(
-                            recipe['stats']['likes'] + ' likes',
+                            '${_formatCount(recipe['total_likes'])} likes',
                             style: TextStyle(
                               fontFamily: 'Viga',
                               fontSize: 13.5,
@@ -327,14 +367,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           Padding(
                             padding: EdgeInsets.symmetric(horizontal: 6),
                             child: Text(
-                              '•', 
-                              style: TextStyle(
-                                color: Color(0xFF757774)
-                              )
+                              '•',
+                              style: TextStyle(color: Color(0xFF757774)),
                             ),
                           ),
                           Text(
-                            recipe['stats']['saves'] + ' saves',
+                            '${_formatCount(recipe['total_saves'])} saves',
                             style: TextStyle(
                               fontFamily: 'Viga',
                               fontSize: 13.5,
@@ -342,7 +380,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ],
-                      )
+                      ),
                     ],
                   ),
                 ),
@@ -356,46 +394,44 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Widget: Card Popular Cook
   Widget cardPopularCook() {
+    return _buildDataState(
+      future: _popularCooksFuture,
+      onRetry: () {
+        setState(() {
+          _popularCooksFuture = _fetchRows(_database.getTopUserFollowers());
+        });
+      },
+      emptyMessage: 'No popular cooks yet.',
+      builder: _buildPopularCooks,
+    );
+  }
+
+  Widget _buildPopularCooks(List<Map<String, dynamic>> cooks) {
     return ListView.separated(
       shrinkWrap: true,
       physics: NeverScrollableScrollPhysics(),
-      itemCount: popularCooks.length,
-      separatorBuilder: (context, index) => Divider(
-        height: 1,
-        thickness: 1,
-        color: Color(0xFFECEEE9),
-      ),
+      itemCount: cooks.length,
+      separatorBuilder: (context, index) =>
+          Divider(height: 1, thickness: 1, color: Color(0xFFECEEE9)),
       itemBuilder: (context, index) {
-        final cook = popularCooks[index];
+        final cook = cooks[index];
         return InkWell(
           onTap: () {},
-          borderRadius: index == popularCooks.length - 1 ? BorderRadius.vertical(bottom: Radius.circular(24)) : BorderRadius.zero,
+          borderRadius: index == cooks.length - 1
+              ? BorderRadius.vertical(bottom: Radius.circular(24))
+              : BorderRadius.zero,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Image.network(
-                    cook['image'],
-                    width: 68,
-                    height: 68,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      width: 68,
-                      height: 68,
-                      color: Color(0xFFE2ECE4),
-                      child: Icon(Icons.restaurant, color: Color(0xFF2F523B)),
-                    ),
-                  ),
-                ),
+                _buildImage(cook['avatar_url'] as String?),
                 SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        cook['name'],
+                        cook['fullname'] as String? ?? '',
                         style: TextStyle(
                           fontFamily: 'Viga',
                           fontSize: 16,
@@ -405,8 +441,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       SizedBox(height: 6),
                       Text(
-                        cook['stats']['followers'] + ' followers',
-                        style:  TextStyle(
+                        '${_formatCount(cook['total_followers'])} followers',
+                        style: TextStyle(
                           fontFamily: 'Viga',
                           fontSize: 13.5,
                           color: Color(0xFF757774),
@@ -425,46 +461,46 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Widget: Card Recomended Recipes For You
   Widget cardRecomendedRecipes() {
+    return _buildDataState(
+      future: _recommendedRecipesFuture,
+      onRetry: () {
+        setState(() {
+          _recommendedRecipesFuture = _fetchRows(
+            _database.getRecommendedRecipes(),
+          );
+        });
+      },
+      emptyMessage: 'No recommendations yet.',
+      builder: _buildRecommendedRecipes,
+    );
+  }
+
+  Widget _buildRecommendedRecipes(List<Map<String, dynamic>> recipes) {
     return ListView.separated(
       shrinkWrap: true,
       physics: NeverScrollableScrollPhysics(),
-      itemCount: recomendedRecipes.length,
-      separatorBuilder: (context, index) => Divider(
-        height: 1,
-        thickness: 1,
-        color: Color(0xFFECEEE9),
-      ),
+      itemCount: recipes.length,
+      separatorBuilder: (context, index) =>
+          Divider(height: 1, thickness: 1, color: Color(0xFFECEEE9)),
       itemBuilder: (context, index) {
-        final recipe = recomendedRecipes[index];
+        final recipe = recipes[index];
         return InkWell(
           onTap: () {},
-          borderRadius: index == recomendedRecipes.length - 1 ? BorderRadius.vertical(bottom: Radius.circular(24)) : BorderRadius.zero,
+          borderRadius: index == recipes.length - 1
+              ? BorderRadius.vertical(bottom: Radius.circular(24))
+              : BorderRadius.zero,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Image.network(
-                    recipe['image'],
-                    width: 68,
-                    height: 68,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      width: 68,
-                      height: 68,
-                      color: Color(0xFFE2ECE4),
-                      child: Icon(Icons.restaurant, color: Color(0xFF2F523B)),
-                    ),
-                  ),
-                ),
+                _buildImage(recipe['image_url'] as String?),
                 SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        recipe['name'],
+                        recipe['title'] as String? ?? '',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -476,7 +512,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Row(
                         children: [
                           Text(
-                            recipe['stats']['likes'] + ' likes',
+                            '${_formatCount(recipe['total_likes'])} likes',
                             style: TextStyle(
                               fontFamily: 'Viga',
                               fontSize: 13.5,
@@ -486,14 +522,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           Padding(
                             padding: EdgeInsets.symmetric(horizontal: 6),
                             child: Text(
-                              '•', 
-                              style: TextStyle(
-                                color: Color(0xFF757774)
-                              )
+                              '•',
+                              style: TextStyle(color: Color(0xFF757774)),
                             ),
                           ),
                           Text(
-                            recipe['stats']['saves'] + ' saves',
+                            '${_formatCount(recipe['total_saves'])} saves',
                             style: TextStyle(
                               fontFamily: 'Viga',
                               fontSize: 13.5,
@@ -501,7 +535,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ],
-                      )
+                      ),
                     ],
                   ),
                 ),

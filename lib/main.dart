@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pantrypick/screens/search_screen.dart';
 import 'screens/create_recipe_screen.dart';
 import 'screens/login_screen.dart';
 import 'widgets/navigation_bottom.dart';
@@ -52,7 +53,7 @@ class _MainAppState extends State<MainApp> {
       theme: ThemeData(
         useMaterial3: true,
       ),
-      home: RegisterScreen(),
+      home: SearchScreen(),
     );*/
 
     return MaterialApp(

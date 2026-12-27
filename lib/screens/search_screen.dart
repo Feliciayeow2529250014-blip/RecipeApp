@@ -1,8 +1,7 @@
 import 'dart:async';
-
 import 'package:flutter/material.dart';
+import 'package:pantrypick/services/database_manager.dart';
 
-/// Must query the ingredient data source for names containing [query].
 typedef IngredientSuggestionQuery = Future<List<String>> Function(String query);
 
 class SearchScreen extends StatefulWidget {
@@ -15,29 +14,34 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  static const _backgroundColor = Color(0xFFF6F5F1);
-  static const _textColor = Color(0xFF252823);
-  static const _mutedTextColor = Color(0xFF666B63);
-  static const _accentColor = Color(0xFF526B5B);
-  static const _borderColor = Color(0xFFE7E4DC);
-
   final _recipeController = TextEditingController();
   final _ingredientController = TextEditingController();
   final Set<String> _selectedIngredients = {};
   final List<String> _suggestions = [];
+  final DatabaseManager _database = DatabaseManager();
   Timer? _suggestionDebounce;
+  Timer? _recipeSearchDebounce;
   int _suggestionRequestId = 0;
   bool _isLoadingSuggestions = false;
+  bool _isWaitingToSearch = false;
   String? _suggestionError;
-  _IngredientMatchMode _matchMode = _IngredientMatchMode.and;
+  late Future<List<Map<String, dynamic>>> _recipesFuture;
+  bool _matchAll = true;
 
   bool get _hasActiveFilters =>
       _recipeController.text.trim().isNotEmpty ||
       _selectedIngredients.isNotEmpty;
 
   @override
+  void initState() {
+    super.initState();
+    _recipesFuture = _searchRecipes();
+  }
+
+  @override
   void dispose() {
     _suggestionDebounce?.cancel();
+    _recipeSearchDebounce?.cancel();
     _recipeController.dispose();
     _ingredientController.dispose();
     super.dispose();
@@ -57,16 +61,6 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
 
-    final queryIngredients = widget.queryIngredientSuggestions;
-    if (queryIngredients == null) {
-      setState(() {
-        _suggestions.clear();
-        _isLoadingSuggestions = false;
-        _suggestionError = null;
-      });
-      return;
-    }
-
     setState(() {
       _suggestions.clear();
       _isLoadingSuggestions = true;
@@ -75,22 +69,27 @@ class _SearchScreenState extends State<SearchScreen> {
 
     _suggestionDebounce = Timer(const Duration(milliseconds: 250), () async {
       try {
+        final queryIngredients =
+            widget.queryIngredientSuggestions ?? _database.searchIngredients;
         final results = await queryIngredients(query);
         final normalizedQuery = query.toLowerCase();
+        final selectedLower =
+            _selectedIngredients.map((e) => e.toLowerCase()).toSet();
+
         final matches = results
-            .where(
-              (ingredient) =>
-                  ingredient.toLowerCase().contains(normalizedQuery),
-            )
+            .where((ingredient) {
+              final lower = ingredient.toLowerCase();
+              return lower.contains(normalizedQuery) &&
+                  !selectedLower.contains(lower);
+            })
             .toSet()
             .toList();
+
         matches.sort((first, second) {
-          final firstStartsWithQuery = first.toLowerCase().startsWith(
-            normalizedQuery,
-          );
-          final secondStartsWithQuery = second.toLowerCase().startsWith(
-            normalizedQuery,
-          );
+          final firstStartsWithQuery =
+              first.toLowerCase().startsWith(normalizedQuery);
+          final secondStartsWithQuery =
+              second.toLowerCase().startsWith(normalizedQuery);
           if (firstStartsWithQuery != secondStartsWithQuery) {
             return firstStartsWithQuery ? -1 : 1;
           }
@@ -104,13 +103,34 @@ class _SearchScreenState extends State<SearchScreen> {
             ..addAll(matches);
           _isLoadingSuggestions = false;
         });
-      } on Exception catch (error) {
+      } catch (error) {
         if (!mounted || requestId != _suggestionRequestId) return;
         setState(() {
-          _suggestionError = error.toString();
+          _suggestionError = 'Failed to load suggestions.';
           _isLoadingSuggestions = false;
         });
       }
+    });
+  }
+  Future<List<Map<String, dynamic>>> _searchRecipes() {
+    return _database.searchRecipes(
+      name: _recipeController.text.trim(),
+      ingredients: _selectedIngredients.toList(),
+      matchAllIngredients: _matchAll
+    );
+  }
+
+  void _scheduleRecipeSearch() {
+    _recipeSearchDebounce?.cancel();
+    setState(() {
+      _isWaitingToSearch = true;
+    });
+    _recipeSearchDebounce = Timer(Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      setState(() {
+        _recipesFuture = _searchRecipes();
+        _isWaitingToSearch = false;
+      });
     });
   }
 
@@ -127,9 +147,15 @@ class _SearchScreenState extends State<SearchScreen> {
       _isLoadingSuggestions = false;
       _suggestionError = null;
     });
+    _scheduleRecipeSearch();
   }
 
   void _clearAll() {
+    if (!_hasActiveFilters &&
+        _ingredientController.text.isEmpty &&
+        _matchAll) {
+      return;
+    }
     _suggestionDebounce?.cancel();
     _suggestionRequestId++;
     setState(() {
@@ -139,36 +165,37 @@ class _SearchScreenState extends State<SearchScreen> {
       _suggestions.clear();
       _isLoadingSuggestions = false;
       _suggestionError = null;
-      _matchMode = _IngredientMatchMode.and;
+      _matchAll = true;
     });
     FocusScope.of(context).unfocus();
+    _scheduleRecipeSearch();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _backgroundColor,
+      backgroundColor: Color(0xFFF6F5F1),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+          padding: EdgeInsets.fromLTRB(24, 16, 24, 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildPageHeader(context),
-              const SizedBox(height: 22),
-              const Text(
+              SizedBox(height: 22),
+              Text(
                 'Recipe name',
                 style: TextStyle(
-                  color: _textColor,
+                  color: Color(0xFF252823),
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: 8),
               _buildRecipeSearchField(),
-              const SizedBox(height: 28),
+              SizedBox(height: 28),
               _buildIngredientsSection(),
-              const SizedBox(height: 26),
+              SizedBox(height: 26),
               _buildResultsSection(),
             ],
           ),
@@ -181,23 +208,23 @@ class _SearchScreenState extends State<SearchScreen> {
     return Row(
       children: [
         Material(
-          color: const Color(0xFFFCFBF8),
+          color: Color(0xFFFCFBF8),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(17),
-            side: const BorderSide(color: _borderColor),
+            side: BorderSide(color: Color(0xFFE7E4DC)),
           ),
           child: IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
             tooltip: 'Back',
-            icon: const Icon(Icons.arrow_back, color: _accentColor),
+            icon: Icon(Icons.arrow_back, color: Color(0xFF666B63)),
           ),
         ),
-        const SizedBox(width: 14),
-        const Expanded(
+        SizedBox(width: 14),
+        Expanded(
           child: Text(
             'Search recipes',
             style: TextStyle(
-              color: _textColor,
+              color: Color(0xFF252823),
               fontSize: 26,
               fontWeight: FontWeight.w700,
             ),
@@ -210,12 +237,15 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _buildRecipeSearchField() {
     return TextField(
       controller: _recipeController,
-      onChanged: (_) => setState(() {}),
+      onChanged: (_) {
+        setState(() {});
+        _scheduleRecipeSearch();
+      },
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         hintText: 'All recipe names',
-        hintStyle: const TextStyle(color: _mutedTextColor),
-        prefixIcon: const Icon(Icons.search, color: _accentColor, size: 25),
+        hintStyle: TextStyle(color: Color(0xFF666B63)),
+        prefixIcon: Icon(Icons.search, color: Color(0xFF666B63), size: 25),
         suffixIcon: _recipeController.text.isEmpty
             ? null
             : IconButton(
@@ -223,19 +253,20 @@ class _SearchScreenState extends State<SearchScreen> {
                 onPressed: () {
                   _recipeController.clear();
                   setState(() {});
+                  _scheduleRecipeSearch();
                 },
-                icon: const Icon(Icons.close, color: _mutedTextColor),
+                icon: Icon(Icons.close, color: Color(0xFF666B63)),
               ),
         filled: true,
-        fillColor: const Color(0xFFFCFBF8),
-        contentPadding: const EdgeInsets.symmetric(vertical: 17),
+        fillColor: Color(0xFFFCFBF8),
+        contentPadding: EdgeInsets.symmetric(vertical: 17),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20),
-          borderSide: const BorderSide(color: _borderColor),
+          borderSide: BorderSide(color: Color(0xFFE7E4DC)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(20),
-          borderSide: const BorderSide(color: _accentColor, width: 1.4),
+          borderSide: BorderSide(color: Color(0xFF666B63), width: 1.4),
         ),
       ),
     );
@@ -247,11 +278,11 @@ class _SearchScreenState extends State<SearchScreen> {
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
                 'Search by ingredients',
                 style: TextStyle(
-                  color: _textColor,
+                  color: Color(0xFF252823),
                   fontSize: 19,
                   fontWeight: FontWeight.w700,
                 ),
@@ -260,41 +291,41 @@ class _SearchScreenState extends State<SearchScreen> {
             TextButton(
               onPressed: _clearAll,
               style: TextButton.styleFrom(
-                foregroundColor: _accentColor,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
+                foregroundColor: Color(0xFF666B63),
+                padding: EdgeInsets.symmetric(horizontal: 4),
               ),
-              child: const Text(
+              child: Text(
                 'Clear all',
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: 8),
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(23),
-            border: Border.all(color: _borderColor),
+            border: Border.all(color: Color(0xFFE7E4DC)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Select ingredients you have',
                 style: TextStyle(
-                  color: _mutedTextColor,
+                  color: Color(0xFF666B63),
                   fontSize: 15,
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               _buildIngredientEntry(),
               _buildIngredientSuggestions(),
               if (_selectedIngredients.isNotEmpty) ...[
-                const SizedBox(height: 10),
+                SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -306,23 +337,24 @@ class _SearchScreenState extends State<SearchScreen> {
                             setState(() {
                               _selectedIngredients.remove(ingredient);
                             });
+                            _scheduleRecipeSearch();
                           },
                         ),
                       )
                       .toList(),
                 ),
               ],
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 12),
-                child: Divider(height: 1, color: _borderColor),
+                child: Divider(height: 1, color: Color(0xFFE7E4DC)),
               ),
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Ingredient match',
                       style: TextStyle(
-                        color: _textColor,
+                        color: Color(0xFF252823),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -330,12 +362,12 @@ class _SearchScreenState extends State<SearchScreen> {
                   _buildMatchModeToggle(),
                 ],
               ),
-              const SizedBox(height: 10),
+              SizedBox(height: 10),
               Text(
-                _matchMode == _IngredientMatchMode.and
+                _matchAll
                     ? 'AND matches every selected ingredient.'
                     : 'OR matches at least one selected ingredient.',
-                style: const TextStyle(color: _mutedTextColor, fontSize: 14),
+                style: TextStyle(color: Color(0xFF666B63), fontSize: 14),
               ),
             ],
           ),
@@ -351,22 +383,32 @@ class _SearchScreenState extends State<SearchScreen> {
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         hintText: 'Search ingredients',
-        hintStyle: const TextStyle(color: _mutedTextColor, fontSize: 14),
-        prefixIcon: const Icon(Icons.search, color: _accentColor, size: 21),
+        hintStyle: TextStyle(color: Color(0xFF666B63), fontSize: 14),
+        prefixIcon: Icon(Icons.search, color: Color(0xFF666B63), size: 21),
+        suffixIcon: _ingredientController.text.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear ingredient search',
+                onPressed: () {
+                  _ingredientController.clear();
+                  _loadIngredientSuggestions('');
+                },
+                icon: Icon(Icons.close, color: Color(0xFF666B63), size: 19),
+              ),
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(
+        contentPadding: EdgeInsets.symmetric(
           horizontal: 12,
           vertical: 12,
         ),
         filled: true,
-        fillColor: const Color(0xFFFCFBF8),
+        fillColor: Color(0xFFFCFBF8),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: _borderColor),
+          borderSide: BorderSide(color: Color(0xFFE7E4DC)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: _accentColor),
+          borderSide: BorderSide(color: Color(0xFF666B63)),
         ),
       ),
     );
@@ -374,20 +416,10 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildIngredientSuggestions() {
     final query = _ingredientController.text.trim();
-    if (query.isEmpty) return const SizedBox.shrink();
-
-    if (widget.queryIngredientSuggestions == null) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 10),
-        child: Text(
-          'Ingredient suggestions will appear when the database is connected.',
-          style: TextStyle(color: _mutedTextColor, fontSize: 13),
-        ),
-      );
-    }
+    if (query.isEmpty) return SizedBox.shrink();
 
     if (_isLoadingSuggestions) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.only(top: 12),
         child: Center(
           child: SizedBox(
@@ -401,26 +433,26 @@ class _SearchScreenState extends State<SearchScreen> {
 
     if (_suggestionError != null) {
       return Padding(
-        padding: const EdgeInsets.only(top: 10),
+        padding: EdgeInsets.only(top: 10),
         child: Text(
-          'Unable to load ingredient suggestions: $_suggestionError',
-          style: const TextStyle(color: Colors.red, fontSize: 13),
+          _suggestionError!,
+          style: TextStyle(color: Colors.red, fontSize: 13),
         ),
       );
     }
 
     if (_suggestions.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.only(top: 10),
+        padding: EdgeInsets.only(top: 10),
         child: Text(
           'No ingredients found for "$query".',
-          style: const TextStyle(color: _mutedTextColor, fontSize: 13),
+          style: TextStyle(color: Color(0xFF666B63), fontSize: 13),
         ),
       );
     }
 
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: EdgeInsets.only(top: 10),
       child: Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -438,95 +470,234 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildMatchModeToggle() {
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: _backgroundColor,
+        color: Color(0xFFF6F5F1),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _MatchModeButton(
-            label: 'AND',
-            isSelected: _matchMode == _IngredientMatchMode.and,
-            onTap: () => setState(() {
-              _matchMode = _IngredientMatchMode.and;
-            }),
-          ),
-          _MatchModeButton(
-            label: 'OR',
-            isSelected: _matchMode == _IngredientMatchMode.or,
-            onTap: () => setState(() {
-              _matchMode = _IngredientMatchMode.or;
-            }),
-          ),
+          _buildMatchModeButton('AND', true),
+          _buildMatchModeButton('OR', false),
         ],
       ),
     );
   }
 
+  Widget _buildMatchModeButton(String label, bool isAnd) {
+    return _MatchModeButton(
+      label: label,
+      isSelected: _matchAll == isAnd,
+      onTap: () {
+        if (_matchAll == isAnd) return;
+        setState(() => _matchAll = isAnd);
+        if (_selectedIngredients.isNotEmpty) _scheduleRecipeSearch();
+      },
+    );
+  }
+
   Widget _buildResultsSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: const [
-            Expanded(
-              child: Text(
-                'Results',
-                style: TextStyle(
-                  color: _textColor,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _recipesFuture,
+      builder: (context, snapshot) {
+        final recipes = snapshot.data ?? [];
+        final isLoading =
+            _isWaitingToSearch ||
+            snapshot.connectionState == ConnectionState.waiting;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Results',
+                    style: TextStyle(
+                      color: Color(0xFF252823),
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-              ),
+                Text(
+                  isLoading ? 'Searching...' : '${recipes.length} recipes',
+                  style: TextStyle(color: Color(0xFF666B63), fontSize: 15),
+                ),
+              ],
             ),
-            Text(
-              '0 recipes',
-              style: TextStyle(color: _mutedTextColor, fontSize: 15),
+            SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: Color(0xFFE7E4DC)),
+              ),
+              child: _buildRecipeSearchResult(snapshot, recipes, isLoading),
             ),
           ],
+        );
+      },
+    );
+  }
+
+  Widget _buildRecipeSearchResult(
+    AsyncSnapshot<List<Map<String, dynamic>>> snapshot,
+    List<Map<String, dynamic>> recipes,
+    bool isLoading,
+  ) {
+    if (isLoading) {
+      return Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
         ),
-        const SizedBox(height: 10),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: _borderColor),
+      );
+    }
+
+    if (snapshot.hasError) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Unable to load recipes.',
+            style: TextStyle(
+              color: Color(0xFF252823),
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _hasActiveFilters ? 'No recipes match' : 'No recipes yet',
-                style: const TextStyle(
-                  color: _textColor,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                _hasActiveFilters
-                    ? 'Try another recipe name or ingredient combination.'
-                    : 'Recipes will appear here once they are added.',
-                style: const TextStyle(
-                  color: _mutedTextColor,
-                  fontSize: 14,
-                  height: 1.4,
-                ),
-              ),
-            ],
+          SizedBox(height: 5),
+          Text(
+            'Something went wrong. Please try again.',
+            style: TextStyle(color: Colors.red, fontSize: 13),
           ),
-        ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _recipesFuture = _searchRecipes();
+              });
+            },
+            child: Text('Retry'),
+          ),
+        ],
+      );
+    }
+
+    if (recipes.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _hasActiveFilters ? 'No recipes match' : 'No recipes yet',
+            style: TextStyle(
+              color: Color(0xFF252823),
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          SizedBox(height: 5),
+          Text(
+            _hasActiveFilters
+                ? 'Try another recipe name or ingredient combination.'
+                : 'Recipes will appear here once they are added.',
+            style: TextStyle(
+              color: Color(0xFF666B63),
+              fontSize: 14,
+              height: 1.4,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        for (var index = 0; index < recipes.length; index++) ...[
+          _buildRecipeResult(recipes[index]),
+          if (index < recipes.length - 1)
+            Divider(height: 1, color: Color(0xFFE7E4DC)),
+        ],
       ],
     );
   }
-}
 
-enum _IngredientMatchMode { and, or }
+  Widget _buildRecipeResult(Map<String, dynamic> recipe) {
+    final imageUrl = recipe['image_url'] as String?;
+    final description = recipe['description'] as String? ?? '';
+    final cookingTime = recipe['cooking_time'];
+    final placeholder = Container(
+      width: 64,
+      height: 64,
+      color: Color(0xFFE8ECE6),
+      child: Icon(Icons.restaurant, color: Color(0xFF666B63)),
+    );
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: imageUrl == null || imageUrl.isEmpty
+                ? placeholder
+                : Image.network(
+                    imageUrl,
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => placeholder,
+                  ),
+          ),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  recipe['title'] as String? ?? '',
+                  style: TextStyle(
+                    color: Color(0xFF252823),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (description.isNotEmpty) ...[
+                  SizedBox(height: 4),
+                  Text(
+                    description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Color(0xFF666B63),
+                      fontSize: 13,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+                if (cookingTime is num) ...[
+                  SizedBox(height: 4),
+                  Text(
+                    '$cookingTime min',
+                    style: TextStyle(
+                      color: Color(0xFF666B63),
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _OutlinedChip extends StatelessWidget {
   const _OutlinedChip({required this.label, required this.onTap});
@@ -539,13 +710,13 @@ class _OutlinedChip extends StatelessWidget {
     return ActionChip(
       label: Text(label),
       onPressed: onTap,
-      backgroundColor: const Color(0xFFFCFBF8),
-      side: const BorderSide(color: Color(0xFFE7E4DC)),
-      labelStyle: const TextStyle(
+      backgroundColor: Color(0xFFFCFBF8),
+      side: BorderSide(color: Color(0xFFE7E4DC)),
+      labelStyle: TextStyle(
         color: Color(0xFF405747),
         fontWeight: FontWeight.w500,
       ),
-      shape: const StadiumBorder(),
+      shape: StadiumBorder(),
     );
   }
 }
@@ -561,14 +732,14 @@ class _SelectedIngredientChip extends StatelessWidget {
     return Chip(
       label: Text(label),
       onDeleted: onDeleted,
-      deleteIconColor: const Color(0xFF526B5B),
-      backgroundColor: const Color(0xFFE8ECE6),
-      side: const BorderSide(color: Color(0xFFD8E0D6)),
-      labelStyle: const TextStyle(
+      deleteIconColor: Color(0xFF526B5B),
+      backgroundColor: Color(0xFFE8ECE6),
+      side: BorderSide(color: Color(0xFFD8E0D6)),
+      labelStyle: TextStyle(
         color: Color(0xFF405747),
         fontWeight: FontWeight.w500,
       ),
-      shape: const StadiumBorder(),
+      shape: StadiumBorder(),
     );
   }
 }
@@ -593,14 +764,14 @@ class _MatchModeButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          padding: EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFFE3E9E1) : Colors.transparent,
+            color: isSelected ? Color(0xFFE3E9E1) : Colors.transparent,
             borderRadius: BorderRadius.circular(20),
           ),
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               color: Color(0xFF405747),
               fontWeight: FontWeight.w600,
             ),
