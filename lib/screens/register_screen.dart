@@ -18,11 +18,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  String? gender;
 
   final db = database.DatabaseManager();
 
   String _errorTextName = '';
   String _errorTextUsername = '';
+  String _errorSelectedGender = '';
   String _errorTextEmail = '';
   String _errorTextPassword = '';
   bool _isLoading = false;
@@ -68,10 +70,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
         _errorTextUsername = '';
       }
 
+      if((gender ?? '').isEmpty){
+        _errorSelectedGender = ErrorMessage.genderNoSelect;
+      } else {
+        _errorSelectedGender = '';
+      }
+
       if(email.isEmpty){
         _errorTextEmail = ErrorMessage.emailNoInput;
       } else if(email.contains(RegExp(r'\s'))){
         _errorTextEmail = ErrorMessage.emailContainSpace;
+      } else if(!email.contains(RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$'))){
+        _errorTextEmail = ErrorMessage.emailInvalid;
       } else {
         _errorTextEmail = '';
       }
@@ -87,7 +97,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
     });
 
-    if(_errorTextName.isNotEmpty || _errorTextUsername.isNotEmpty || _errorTextEmail.isNotEmpty || _errorTextPassword.isNotEmpty){
+    if(_errorTextName.isNotEmpty || _errorTextUsername.isNotEmpty || _errorSelectedGender.isNotEmpty || _errorTextEmail.isNotEmpty || _errorTextPassword.isNotEmpty){
       return;
     }
 
@@ -111,7 +121,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
 
       // Proses register ke databse menggunakan input data user
-      bool success = await db.register(name, username.toLowerCase(), email.toLowerCase(), password);
+      bool success = await db.register(name, username.toLowerCase(), gender!, email.toLowerCase(), password);
 
       if(!mounted) return;
 
@@ -357,6 +367,83 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                   ),
                 ),
+              ),
+
+              SizedBox(height: 20),
+
+              // Input Gender
+              Text(
+                'Gender',
+                style: TextStyle(
+                  fontFamily: 'Viga',
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF232522),
+                ),
+              ),
+
+              SizedBox(height: 8),
+
+              DropdownButtonFormField<String>(
+                initialValue: gender,
+                style: TextStyle(
+                  fontFamily: 'Viga',
+                  fontSize: 15,
+                  color: Color(0xFF232522),
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Select Gender',
+                  hintStyle: TextStyle(
+                    fontFamily: 'Viga',
+                    color: Color(0xFF8C8E89),
+                    fontSize: 15,
+                  ),
+                  errorText: _errorSelectedGender.isNotEmpty ? _errorSelectedGender : null,
+                  filled: true,
+                  fillColor: Color(0xFFFCFCFA),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: Color(0xFFE7E8E3),
+                      width: 1.2,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: Color(0xFF43614A),
+                      width: 1.5,
+                    ),
+                  ),
+                  errorBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: Colors.redAccent,
+                      width: 1.2,
+                    ),
+                  ),
+                  focusedErrorBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide(
+                      color: Colors.redAccent,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+                items: [
+                  DropdownMenuItem(value: 'male', child: Text('Male')),
+                  DropdownMenuItem(value: 'female', child: Text('Female')),
+                ],
+                onChanged: (value) {
+                  setState(() {
+                    gender = value;
+                    _errorSelectedGender = '';
+                  });
+                },
               ),
 
               SizedBox(height: 20),

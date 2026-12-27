@@ -36,7 +36,7 @@ class _LoginScreenState extends State<LoginScreen> {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
         ),
-        duration: Duration(seconds: 2),
+        duration: Duration(seconds: 3),
         backgroundColor: Colors.redAccent,
       ),
     );
@@ -51,6 +51,8 @@ class _LoginScreenState extends State<LoginScreen> {
         _errorTextEmail = ErrorMessage.emailNoInput;
       } else if(email.contains(RegExp(r'\s'))){
         _errorTextEmail = ErrorMessage.emailContainSpace;
+      } else if(!email.contains(RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$'))){
+        _errorTextEmail = ErrorMessage.emailInvalid;
       } else {
         _errorTextEmail = '';
       }
