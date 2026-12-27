@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:pantrypick/services/database_manager.dart';
 
 /// Must query the ingredient data source for names containing [query].
 typedef IngredientSuggestionQuery = Future<List<String>> Function(String query);
@@ -25,10 +26,14 @@ class _SearchScreenState extends State<SearchScreen> {
   final _ingredientController = TextEditingController();
   final Set<String> _selectedIngredients = {};
   final List<String> _suggestions = [];
+  final DatabaseManager _database = DatabaseManager();
   Timer? _suggestionDebounce;
+  Timer? _recipeSearchDebounce;
   int _suggestionRequestId = 0;
   bool _isLoadingSuggestions = false;
+  bool _isWaitingToSearch = false;
   String? _suggestionError;
+  late Future<List<Map<String, dynamic>>> _recipesFuture;
   _IngredientMatchMode _matchMode = _IngredientMatchMode.and;
 
   bool get _hasActiveFilters =>
@@ -36,8 +41,15 @@ class _SearchScreenState extends State<SearchScreen> {
       _selectedIngredients.isNotEmpty;
 
   @override
+  void initState() {
+    super.initState();
+    _recipesFuture = _searchRecipes();
+  }
+
+  @override
   void dispose() {
     _suggestionDebounce?.cancel();
+    _recipeSearchDebounce?.cancel();
     _recipeController.dispose();
     _ingredientController.dispose();
     super.dispose();
@@ -57,16 +69,6 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
 
-    final queryIngredients = widget.queryIngredientSuggestions;
-    if (queryIngredients == null) {
-      setState(() {
-        _suggestions.clear();
-        _isLoadingSuggestions = false;
-        _suggestionError = null;
-      });
-      return;
-    }
-
     setState(() {
       _suggestions.clear();
       _isLoadingSuggestions = true;
@@ -75,6 +77,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
     _suggestionDebounce = Timer(const Duration(milliseconds: 250), () async {
       try {
+        final queryIngredients =
+            widget.queryIngredientSuggestions ?? _database.searchIngredients;
         final results = await queryIngredients(query);
         final normalizedQuery = query.toLowerCase();
         final matches = results
@@ -114,6 +118,28 @@ class _SearchScreenState extends State<SearchScreen> {
     });
   }
 
+  Future<List<Map<String, dynamic>>> _searchRecipes() {
+    return _database.searchRecipes(
+      name: _recipeController.text.trim(),
+      ingredients: _selectedIngredients.toList(),
+      matchAllIngredients: _matchMode == _IngredientMatchMode.and,
+    );
+  }
+
+  void _scheduleRecipeSearch() {
+    _recipeSearchDebounce?.cancel();
+    setState(() {
+      _isWaitingToSearch = true;
+    });
+    _recipeSearchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      setState(() {
+        _recipesFuture = _searchRecipes();
+        _isWaitingToSearch = false;
+      });
+    });
+  }
+
   void _selectIngredient(String ingredient) {
     final alreadySelected = _selectedIngredients.any(
       (selected) => selected.toLowerCase() == ingredient.toLowerCase(),
@@ -127,6 +153,7 @@ class _SearchScreenState extends State<SearchScreen> {
       _isLoadingSuggestions = false;
       _suggestionError = null;
     });
+    _scheduleRecipeSearch();
   }
 
   void _clearAll() {
@@ -142,6 +169,7 @@ class _SearchScreenState extends State<SearchScreen> {
       _matchMode = _IngredientMatchMode.and;
     });
     FocusScope.of(context).unfocus();
+    _scheduleRecipeSearch();
   }
 
   @override
@@ -210,7 +238,10 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _buildRecipeSearchField() {
     return TextField(
       controller: _recipeController,
-      onChanged: (_) => setState(() {}),
+      onChanged: (_) {
+        setState(() {});
+        _scheduleRecipeSearch();
+      },
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         hintText: 'All recipe names',
@@ -223,6 +254,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 onPressed: () {
                   _recipeController.clear();
                   setState(() {});
+                  _scheduleRecipeSearch();
                 },
                 icon: const Icon(Icons.close, color: _mutedTextColor),
               ),
@@ -306,6 +338,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             setState(() {
                               _selectedIngredients.remove(ingredient);
                             });
+                            _scheduleRecipeSearch();
                           },
                         ),
                       )
@@ -376,16 +409,6 @@ class _SearchScreenState extends State<SearchScreen> {
     final query = _ingredientController.text.trim();
     if (query.isEmpty) return const SizedBox.shrink();
 
-    if (widget.queryIngredientSuggestions == null) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 10),
-        child: Text(
-          'Ingredient suggestions will appear when the database is connected.',
-          style: TextStyle(color: _mutedTextColor, fontSize: 13),
-        ),
-      );
-    }
-
     if (_isLoadingSuggestions) {
       return const Padding(
         padding: EdgeInsets.only(top: 12),
@@ -449,16 +472,22 @@ class _SearchScreenState extends State<SearchScreen> {
           _MatchModeButton(
             label: 'AND',
             isSelected: _matchMode == _IngredientMatchMode.and,
-            onTap: () => setState(() {
-              _matchMode = _IngredientMatchMode.and;
-            }),
+            onTap: () {
+              setState(() {
+                _matchMode = _IngredientMatchMode.and;
+              });
+              _scheduleRecipeSearch();
+            },
           ),
           _MatchModeButton(
             label: 'OR',
             isSelected: _matchMode == _IngredientMatchMode.or,
-            onTap: () => setState(() {
-              _matchMode = _IngredientMatchMode.or;
-            }),
+            onTap: () {
+              setState(() {
+                _matchMode = _IngredientMatchMode.or;
+              });
+              _scheduleRecipeSearch();
+            },
           ),
         ],
       ),
@@ -466,62 +495,203 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildResultsSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: const [
-            Expanded(
-              child: Text(
-                'Results',
-                style: TextStyle(
-                  color: _textColor,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _recipesFuture,
+      builder: (context, snapshot) {
+        final recipes = snapshot.data ?? [];
+        final isLoading =
+            _isWaitingToSearch ||
+            snapshot.connectionState == ConnectionState.waiting;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Results',
+                    style: TextStyle(
+                      color: _textColor,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
-              ),
+                Text(
+                  isLoading ? 'Searching...' : '${recipes.length} recipes',
+                  style: const TextStyle(color: _mutedTextColor, fontSize: 15),
+                ),
+              ],
             ),
-            Text(
-              '0 recipes',
-              style: TextStyle(color: _mutedTextColor, fontSize: 15),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: _borderColor),
+              ),
+              child: _buildRecipeSearchResult(snapshot, recipes, isLoading),
             ),
           ],
+        );
+      },
+    );
+  }
+
+  Widget _buildRecipeSearchResult(
+    AsyncSnapshot<List<Map<String, dynamic>>> snapshot,
+    List<Map<String, dynamic>> recipes,
+    bool isLoading,
+  ) {
+    if (isLoading) {
+      return const Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
         ),
-        const SizedBox(height: 10),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: _borderColor),
+      );
+    }
+
+    if (snapshot.hasError) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Unable to load recipes.',
+            style: TextStyle(
+              color: _textColor,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _hasActiveFilters ? 'No recipes match' : 'No recipes yet',
-                style: const TextStyle(
-                  color: _textColor,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                _hasActiveFilters
-                    ? 'Try another recipe name or ingredient combination.'
-                    : 'Recipes will appear here once they are added.',
-                style: const TextStyle(
-                  color: _mutedTextColor,
-                  fontSize: 14,
-                  height: 1.4,
-                ),
-              ),
-            ],
+          const SizedBox(height: 5),
+          Text(
+            snapshot.error.toString(),
+            style: const TextStyle(color: Colors.red, fontSize: 13),
           ),
-        ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _recipesFuture = _searchRecipes();
+              });
+            },
+            child: const Text('Retry'),
+          ),
+        ],
+      );
+    }
+
+    if (recipes.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _hasActiveFilters ? 'No recipes match' : 'No recipes yet',
+            style: const TextStyle(
+              color: _textColor,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            _hasActiveFilters
+                ? 'Try another recipe name or ingredient combination.'
+                : 'Recipes will appear here once they are added.',
+            style: const TextStyle(
+              color: _mutedTextColor,
+              fontSize: 14,
+              height: 1.4,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        for (var index = 0; index < recipes.length; index++) ...[
+          _buildRecipeResult(recipes[index]),
+          if (index < recipes.length - 1)
+            const Divider(height: 1, color: _borderColor),
+        ],
       ],
+    );
+  }
+
+  Widget _buildRecipeResult(Map<String, dynamic> recipe) {
+    final imageUrl = recipe['image_url'] as String?;
+    final description = recipe['description'] as String? ?? '';
+    final cookingTime = recipe['cooking_time'];
+    final placeholder = Container(
+      width: 64,
+      height: 64,
+      color: const Color(0xFFE8ECE6),
+      child: const Icon(Icons.restaurant, color: _accentColor),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: imageUrl == null || imageUrl.isEmpty
+                ? placeholder
+                : Image.network(
+                    imageUrl,
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => placeholder,
+                  ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  recipe['title'] as String? ?? '',
+                  style: const TextStyle(
+                    color: _textColor,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (description.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: _mutedTextColor,
+                      fontSize: 13,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+                if (cookingTime is num) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '$cookingTime min',
+                    style: const TextStyle(
+                      color: _mutedTextColor,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

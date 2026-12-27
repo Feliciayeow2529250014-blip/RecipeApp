@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pantrypick/screens/search_screen.dart';
 import 'screens/create_recipe_screen.dart';
 import 'screens/login_screen.dart';
 import 'widgets/navigation_bottom.dart';
@@ -47,21 +48,21 @@ class _MainAppState extends State<MainApp> {
   @override
   Widget build(BuildContext context) {
     // Untuk tes per halaman, Unblok kode ini kalau mau pakai
-    /*return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-      ),
-      home: RegisterScreen(),
-    );*/
-
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
       ),
-      home: isSignedIn ? MainScreen() : LoginScreen()
+      home: SearchScreen(),
     );
+
+    // return MaterialApp(
+    //   debugShowCheckedModeBanner: false,
+    //   theme: ThemeData(
+    //     useMaterial3: true,
+    //   ),
+    //   home: isSignedIn ? MainScreen() : LoginScreen()
+    // );
   }
 }
 

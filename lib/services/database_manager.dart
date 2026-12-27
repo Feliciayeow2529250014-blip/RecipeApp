@@ -368,4 +368,99 @@ class DatabaseManager {
       rethrow;
     }
   }
+
+  // Method untuk mencari nama ingredients berdasarkan query
+ Future<List<String>> searchIngredients(String query) async {
+    try {
+      final List<dynamic> result = await supabase
+          .from('ingredients')
+          .select('name')
+          .ilike('name', '%${query.trim()}%')
+          .order('name')
+          .limit(20);
+
+      return result
+          .map((row) => row['name'] as String)
+          .toSet()
+          .toList();
+    } catch (e) {
+      print("Failed to Search Ingredients\nError: " + e.toString());
+      rethrow;
+    }
+  }
+
+  // Method untuk mencari recipes berdasarkan nama dan ingredients
+  Future<List<Map<String, dynamic>>> searchRecipes({
+    String? name,
+    List<String> ingredients = const [],
+    bool matchAllIngredients = true,
+  }) async {
+    try {
+      final recipeName = name?.trim() ?? '';
+      final selectedIngredients = ingredients
+          .map((ingredient) => ingredient.trim())
+          .where((ingredient) => ingredient.isNotEmpty)
+          .toSet()
+          .toList();
+      Set<String>? matchingRecipeIds;
+
+      if (selectedIngredients.isNotEmpty) {
+        if (matchAllIngredients) {
+          final List<Set<String>> ingredientRecipeIds =
+              await Future.wait<Set<String>>(
+            selectedIngredients.map<Future<Set<String>>>((ingredient) async {
+              final List<dynamic> rows = await supabase
+                  .from('recipe_ingredients')
+                  .select('idRecipes, ingredients!inner(name)')
+                  .eq('ingredients.name', ingredient);
+              return rows.map((row) => row['idRecipes'] as String).toSet();
+            }),
+          );
+
+          for (final recipeIds in ingredientRecipeIds) {
+            if (matchingRecipeIds == null) {
+              matchingRecipeIds = Set<String>.from(recipeIds);
+            } else {
+              matchingRecipeIds.removeWhere(
+                (recipeId) => !recipeIds.contains(recipeId),
+              );
+            }
+          }
+        } else {
+          final List<dynamic> rows = await supabase
+              .from('recipe_ingredients')
+              .select('idRecipes, ingredients!inner(name)')
+              .inFilter('ingredients.name', selectedIngredients);
+          matchingRecipeIds = rows
+              .map((row) => row['idRecipes'] as String)
+              .toSet();
+        }
+
+        if (matchingRecipeIds == null || matchingRecipeIds.length == 0) {
+          return [];
+        }
+      }
+
+      var query = supabase
+          .from('recipes')
+          .select('id, title, description, image_url, cooking_time');
+      if (recipeName.isNotEmpty) {
+        query = query.ilike('title', '%$recipeName%');
+      }
+      if (matchingRecipeIds != null) {
+        query = query.inFilter('id', matchingRecipeIds.toList());
+      }
+
+      final List<dynamic> result = await query.order(
+        'created_at',
+        ascending: false,
+      );
+      return result
+          .map((row) => Map<String, dynamic>.from(row))
+          .toList();
+    } catch (e) {
+      print("Failed to Search Recipes\nError: " + e.toString());
+      rethrow;
+    }
+  }
 }
