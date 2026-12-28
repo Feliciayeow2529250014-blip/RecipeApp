@@ -48,21 +48,21 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() {
       if(email.isEmpty){
-        _errorTextEmail = ErrorMessage.emailNoInput;
+        _errorTextEmail = ErrorMessageAuth.emailNoInput;
       } else if(email.contains(RegExp(r'\s'))){
-        _errorTextEmail = ErrorMessage.emailContainSpace;
+        _errorTextEmail = ErrorMessageAuth.emailContainSpace;
       } else if(!email.contains(RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$'))){
-        _errorTextEmail = ErrorMessage.emailInvalid;
+        _errorTextEmail = ErrorMessageAuth.emailInvalid;
       } else {
         _errorTextEmail = '';
       }
 
       if(password.isEmpty){
-        _errorTextPassword = ErrorMessage.passwordNoInput;
+        _errorTextPassword = ErrorMessageAuth.passwordNoInput;
       } else if(!password.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))){
-        _errorTextPassword = ErrorMessage.passwordMin1Symbol;
+        _errorTextPassword = ErrorMessageAuth.passwordMin1Symbol;
       } else if(password.length < 8){
-        _errorTextPassword = ErrorMessage.passwordMin8Character;
+        _errorTextPassword = ErrorMessageAuth.passwordMin8Character;
       } else {
         _errorTextPassword = '';
       }
