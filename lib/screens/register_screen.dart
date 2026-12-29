@@ -55,43 +55,43 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() {
       if(name.isEmpty){
-        _errorTextName = ErrorMessage.nameNoInput;
+        _errorTextName = ErrorMessageAuth.nameNoInput;
       } else {
         _errorTextName = '';
       }
 
       if(username.isEmpty){
-        _errorTextUsername = ErrorMessage.usernameNoInput;
+        _errorTextUsername = ErrorMessageAuth.usernameNoInput;
       } else if(username.contains(RegExp(r'\s'))){
-        _errorTextUsername = ErrorMessage.usernameContainSpace;
+        _errorTextUsername = ErrorMessageAuth.usernameContainSpace;
       } else if(username.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))){
-        _errorTextUsername = ErrorMessage.usernameContainSymbol;
+        _errorTextUsername = ErrorMessageAuth.usernameContainSymbol;
       } else {
         _errorTextUsername = '';
       }
 
       if((gender ?? '').isEmpty){
-        _errorSelectedGender = ErrorMessage.genderNoSelect;
+        _errorSelectedGender = ErrorMessageAuth.genderNoSelect;
       } else {
         _errorSelectedGender = '';
       }
 
       if(email.isEmpty){
-        _errorTextEmail = ErrorMessage.emailNoInput;
+        _errorTextEmail = ErrorMessageAuth.emailNoInput;
       } else if(email.contains(RegExp(r'\s'))){
-        _errorTextEmail = ErrorMessage.emailContainSpace;
+        _errorTextEmail = ErrorMessageAuth.emailContainSpace;
       } else if(!email.contains(RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$'))){
-        _errorTextEmail = ErrorMessage.emailInvalid;
+        _errorTextEmail = ErrorMessageAuth.emailInvalid;
       } else {
         _errorTextEmail = '';
       }
 
       if(password.isEmpty){
-        _errorTextPassword = ErrorMessage.passwordNoInput;
+        _errorTextPassword = ErrorMessageAuth.passwordNoInput;
       } else if(!password.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))){
-        _errorTextPassword = ErrorMessage.passwordMin1Symbol;
+        _errorTextPassword = ErrorMessageAuth.passwordMin1Symbol;
       } else if(password.length < 8){
-        _errorTextPassword = ErrorMessage.passwordMin8Character;
+        _errorTextPassword = ErrorMessageAuth.passwordMin8Character;
       } else {
         _errorTextPassword = '';
       }
@@ -114,8 +114,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
       if(usernameExist || emailExist) {
         setState(() {
-          _errorTextUsername = usernameExist ? ErrorMessage.usernameAlreadyTaken : '';
-          _errorTextEmail = emailExist ? ErrorMessage.emailAlreadyTaken : '';
+          _errorTextUsername = usernameExist ? ErrorMessageAuth.usernameAlreadyTaken : '';
+          _errorTextEmail = emailExist ? ErrorMessageAuth.emailAlreadyTaken : '';
         });
         return;
       }

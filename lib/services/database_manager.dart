@@ -218,6 +218,16 @@ class DatabaseManager {
   // Method untuk menambahkan recipe
   Future<bool> addRecipe(String title, String description, String instructions, String image, int cooking_time, List ingredients, String category) async {
     try {
+      for (final item in ingredients) {
+  print('item: $item | idingredients: ${item['idingredients']}');
+}
+      print(title);
+      print(description);
+      print(image);
+      print(cooking_time);
+      print(ingredients);
+      print(instructions);
+      print(category);
       final result = await supabase.rpc('addrecipe', params: {
         'inputtitle': title,
         'inputdescription': description,
@@ -387,11 +397,22 @@ class DatabaseManager {
   // Method untuk mencari recipes berdasarkan nama dan ingredients
   Future<List<Map<String, dynamic>>> searchRecipes({ String? name, List<String> ingredients = const [], bool matchAllIngredients = true }) async {
     try {
+      final cleanName = name?.trim() ?? '';
+      final cleanIngredients = ingredients
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+
+      // Kalau belum ada input, kembalikan data kosong
+      if (cleanName.isEmpty && cleanIngredients.isEmpty) {
+        return [];
+      }
+
       final List<dynamic> result = await supabase.rpc(
         'searchrecipes',
         params: {
-          'name': name?.trim() ?? '',
-          'ingredients_list': ingredients,
+          'name': cleanName,
+          'ingredients_list': cleanIngredients,
           'match_all': matchAllIngredients,
         },
       );
@@ -400,6 +421,27 @@ class DatabaseManager {
           .toList();
     } catch (e) {
       print("Failed to Search Recipes\nError: " + e.toString());
+      rethrow;
+    }
+  }
+
+  Future<List> getDataCategorys() async {
+    try {
+      final result = await supabase.rpc('getdatacategorys');
+      return List.from(result);
+    } catch (e) {
+      print("Failed to Get Data Categorys\nError: " + e.toString());
+      rethrow;
+    }
+  }
+
+  // Method untuk mendapatkan data Ingredients
+  Future<List> getDataIngredients() async {
+    try {
+      final result = await supabase.rpc('getdataingredients');
+      return List.from(result);
+    } catch (e) {
+      print("Failed to Get Data Ingredients\nError: " + e.toString());
       rethrow;
     }
   }

@@ -619,6 +619,34 @@ AS $$
     ORDER BY recipes.created_at DESC;
 $$;
 
+-- Function untuk mendapatkan data Category
+CREATE OR REPLACE FUNCTION public.getdatacategorys()
+RETURNS TABLE (
+    id uuid,
+    name TEXT
+)
+LANGUAGE sql
+SECURITY INVOKER
+AS $$
+    SELECT category.id, category.name
+    FROM public.category AS category
+    ORDER BY category.name ASC;
+$$;
+
+-- Function untuk mendapatkan data Ingredients
+CREATE OR REPLACE FUNCTION public.getdataingredients()
+RETURNS TABLE (
+    id uuid,
+    name TEXT
+)
+LANGUAGE sql
+SECURITY INVOKER
+AS $$
+    SELECT ingredients.id, ingredients.name
+    FROM public.ingredients AS ingredients
+    ORDER BY ingredients.name ASC;
+$$;
+
 -- Data Category
 INSERT INTO public.category (name) VALUES ('Breakfast'), ('Snack'), ('Dessert'), ('Beverage'), ('Soup'), ('Salad'), ('Pasta & Noodles'), ('Rice & Bowls'), ('Seafood'), ('Baking'), ('Vegetarian'), ('Fast & Easy'), ('Indonesian'), ('Asian'), ('Western');
 

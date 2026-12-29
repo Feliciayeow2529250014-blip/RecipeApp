@@ -12,6 +12,9 @@ dependencies:
 
   supabase_flutter: ^2.18.6
   flutter_dotenv: ^6.0.2
+  image_picker: ^1.2.4
+  http: ^1.7.0
+  image_cropper: ^14.1.0
 
 dev_dependencies:
   flutter_test:
