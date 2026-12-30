@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:pantrypick/screens/search_screen.dart';
 import 'screens/create_recipe_screen.dart';
 import 'screens/login_screen.dart';
 import 'widgets/navigation_bottom.dart';
 import 'screens/home_screen.dart';
-import 'screens/favorite_screen.dart';
+import 'screens/saved_recipe_screen.dart';
 import 'screens/profile_screen.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -77,7 +76,7 @@ class _MainScreenState extends State<MainScreen> {
   int _selectedIndex = 1;
 
   final List<Widget> _screens = [
-    FavoriteScreen(),
+    SavedRecipeScreen(),
     HomeScreen(),
     CreateRecipeScreen(),
     ProfileScreen(),
