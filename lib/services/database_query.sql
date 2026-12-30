@@ -647,6 +647,141 @@ AS $$
     ORDER BY ingredients.name ASC;
 $$;
 
+-- Function untuk cek apakah user memfollow akun atau tidak
+CREATE OR REPLACE FUNCTION public.checkuserfollowstatus(inputuser uuid)
+RETURNS BOOLEAN
+LANGUAGE SQL
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.user_followers
+        WHERE iduserfollower = auth.uid()
+        AND iduserfollowing = inputuser
+    );
+$$;
+
+-- Function untuk mendapatkan detail recipe
+CREATE OR REPLACE FUNCTION public.getdetailrecipe(inputrecipe uuid)
+RETURNS TABLE (
+    id uuid,
+    title VARCHAR(50),
+    description TEXT,
+    image_url TEXT,
+    cooking_time INT,
+    category TEXT,
+    instructions TEXT,
+    ingredients jsonb,
+    like_count INT,
+    save_count INT,
+    is_liked BOOLEAN,
+    is_saved BOOLEAN,
+    author_id uuid,
+    author_name TEXT,
+    author_image TEXT,
+    author_follower_count INT,
+    is_following BOOLEAN,
+    is_own_recipe BOOLEAN
+)
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT
+        recipe.id,
+        recipe.title,
+        recipe.description,
+        recipe.image_url,
+        recipe.cooking_time,
+        category.name AS category,
+        recipe.instructions,
+        COALESCE(
+            (
+                SELECT jsonb_agg(
+                    jsonb_build_object(
+                        'id', ingredient.id,
+                        'name', ingredient.name,
+                        'quantity', recipe_ingredients.quantity,
+                        'unit', recipe_ingredients.unit
+                    )
+                )
+                FROM public.recipe_ingredients recipe_ingredients
+                JOIN public.ingredients ingredient ON ingredient.id = recipe_ingredients.idingredients
+                WHERE recipe_ingredients.idrecipes = recipe.id
+            ),
+            '[]'::jsonb
+        ) AS ingredients,
+        (
+            SELECT COUNT(*)::INT
+            FROM public.user_like_recipes user_like_recipes
+            WHERE user_like_recipes.idrecipes = recipe.id
+        ) AS like_count,
+        (
+            SELECT COUNT(*)::INT
+            FROM public.user_saved_recipes user_saved_recipes
+            WHERE user_saved_recipes.idrecipes = recipe.id
+        ) AS save_count,
+        EXISTS (
+            SELECT 1
+            FROM public.user_like_recipes user_like_recipes
+            WHERE user_like_recipes.idrecipes = recipe.id
+            AND user_like_recipes.iduser = auth.uid()
+        ) AS is_liked,
+        EXISTS (
+            SELECT 1
+            FROM public.user_saved_recipes user_saved_recipes
+            WHERE user_saved_recipes.idrecipes = recipe.id
+            AND user_saved_recipes.iduser = auth.uid()
+        ) AS is_saved,
+        recipe.iduser AS author_id,
+        profile.fullname AS author_name,
+        profile.avatar_url AS author_image,
+        (
+            SELECT COUNT(*)::INT
+            FROM public.user_followers user_followers
+            WHERE user_followers.iduserfollowing = recipe.iduser
+        ) AS author_follower_count,
+        public.checkuserfollowstatus(recipe.iduser) AS is_following,
+        COALESCE(recipe.iduser = auth.uid(), FALSE) AS is_own_recipe
+    FROM public.recipes recipe
+    JOIN public.category category ON category.id = recipe.idcategory
+    LEFT JOIN public.profiles profile ON profile.id = recipe.iduser
+    WHERE recipe.id = inputrecipe;
+$$;
+
+-- Function untuk mendapatkan recipe yang di save oleh user
+CREATE OR REPLACE FUNCTION public.getsavedrecipes()
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+AS $$
+    SELECT COALESCE(
+        jsonb_agg(
+            jsonb_build_object(
+                'id', recipe.id,
+                'title', recipe.title,
+                'image_url', recipe.image_url,
+                'cooking_time', recipe.cooking_time,
+                'category', category.name,
+                'is_saved', true,
+                'ingredients', (
+                    SELECT COALESCE(jsonb_agg(ingredient.name), '[]'::jsonb) FROM (
+                        SELECT ingredient.name
+                        FROM public.recipe_ingredients recipe_ingredients
+                        JOIN public.ingredients ingredient ON ingredient.id = recipe_ingredients.idingredients
+                        WHERE recipe_ingredients.idrecipes = recipe.id
+                        LIMIT 3
+                    ) ingredient
+                )
+            )
+            ORDER BY user_saved_recipes.created_at DESC
+        ),
+        '[]'::jsonb
+    )
+    FROM public.user_saved_recipes user_saved_recipes
+    JOIN public.recipes recipe ON recipe.id = user_saved_recipes.idrecipes
+    LEFT JOIN public.category category ON category.id = recipe.idcategory
+    WHERE user_saved_recipes.iduser = auth.uid();
+$$;
+
 -- Data Category
 INSERT INTO public.category (name) VALUES ('Breakfast'), ('Snack'), ('Dessert'), ('Beverage'), ('Soup'), ('Salad'), ('Pasta & Noodles'), ('Rice & Bowls'), ('Seafood'), ('Baking'), ('Vegetarian'), ('Fast & Easy'), ('Indonesian'), ('Asian'), ('Western');
 
