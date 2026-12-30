@@ -445,4 +445,29 @@ class DatabaseManager {
       rethrow;
     }
   }
+
+  // Method untuk mendapatkan detail recipe
+  Future getDetailRecipe(String idRecipe) async {
+    try {
+      final List<dynamic> result = await supabase.rpc(
+        'getdetailrecipe',
+        params: {'inputrecipe': idRecipe},
+      );
+
+      return Map<String, dynamic>.from(result.first);
+    } catch (e) {
+      print('Failed to Get Detail Recipe\nError: $e');
+      rethrow;
+    }
+  }
+
+  // Method untuk mendapatkan recipe yang di save
+  Future<List> getSavedRecipes() async {
+    try {
+      final response = await supabase.rpc('getsavedrecipes');
+      return List.from(response ?? []);
+    } catch (e) {
+      rethrow;
+    }
+  }
 }
