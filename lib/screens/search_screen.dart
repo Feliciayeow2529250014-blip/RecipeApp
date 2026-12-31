@@ -668,6 +668,7 @@
           try {
             // Mendapatkan data Detail Recipe
             final detail = await db.getDetailRecipe(recipeId);
+            print(detail['author_id']);
             if (!mounted) return;
 
             // Menghapus animasi loading
@@ -689,6 +690,7 @@
                   initialSaveCount: (detail['save_count'] as num).toInt(),
                   initialIsLiked: detail['is_liked'] as bool,
                   initialIsSaved: detail['is_saved'] as bool,
+                  authorId: detail['author_id'] as String,
                   authorName: detail['author_name'] as String,
                   authorPhotoUrl: detail['author_image'] as String,
                   authorFollowers: (detail['author_follower_count'] as num).toInt(),

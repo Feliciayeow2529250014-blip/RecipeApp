@@ -11,10 +11,9 @@ class SavedRecipeScreen extends StatefulWidget {
 
 class _SavedRecipeScreenState extends State<SavedRecipeScreen> {
   final DatabaseManager db = DatabaseManager();
-  final Map<String, Future<Map<String, dynamic>>> _recipeDetails = {};
-  final Set<String> _updatingLikes = {};
+  final Set<String> _unsavedIds = {};
   final Set<String> _updatingSaves = {};
-  late Future<List<Map<String, dynamic>>> _recipesFuture;
+  late Future<List> _recipesFuture;
 
   @override
   void initState() {
@@ -22,84 +21,45 @@ class _SavedRecipeScreenState extends State<SavedRecipeScreen> {
     _recipesFuture = _loadSavedRecipes();
   }
 
-  Future<List<Map<String, dynamic>>> _loadSavedRecipes() async {
+  Future<List> _loadSavedRecipes() async {
     final recipes = await db.getSavedRecipes();
     return recipes
         .map((recipe) => Map<String, dynamic>.from(recipe as Map))
         .toList();
   }
 
-  void _reloadSavedRecipes() {
+  Future<void> _reloadSavedRecipes() async {
+    final future = _loadSavedRecipes();
     setState(() {
-      _recipeDetails.clear();
-      _recipesFuture = _loadSavedRecipes();
+      _unsavedIds.clear();
+      _recipesFuture = future;
     });
+    await future;
   }
 
-  Future<Map<String, dynamic>> _getRecipeDetail(String recipeId) {
-    return _recipeDetails.putIfAbsent(recipeId, () async {
-      final detail = await db.getDetailRecipe(recipeId);
-      return Map<String, dynamic>.from(detail as Map);
-    });
-  }
-
-  Future<void> _toggleLike(String recipeId, Map<String, dynamic> detail) async {
-    if (_updatingLikes.contains(recipeId)) return;
-
-    final isNowLiked = !(detail['is_liked'] as bool);
-    setState(() => _updatingLikes.add(recipeId));
-    try {
-      final succeeded = isNowLiked
-          ? await db.addLikeRecipes(recipeId)
-          : await db.removeLikeRecipes(recipeId);
-      if (!succeeded) {
-        throw StateError('The recipe like could not be updated.');
-      }
-
-      final updatedDetail = Map<String, dynamic>.from(detail)
-        ..['is_liked'] = isNowLiked
-        ..['like_count'] =
-            (detail['like_count'] as num).toInt() + (isNowLiked ? 1 : -1);
-      if (updatedDetail['like_count'] < 0) updatedDetail['like_count'] = 0;
-      _recipeDetails[recipeId] = Future.value(updatedDetail);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to update recipe like.')),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _updatingLikes.remove(recipeId));
-      }
-    }
-  }
-
-  Future<void> _toggleSaved(
-    String recipeId,
-    Map<String, dynamic> detail,
-  ) async {
+  Future<void> _toggleSavedRecipe(String recipeId) async {
     if (_updatingSaves.contains(recipeId)) return;
 
-    final isNowSaved = !(detail['is_saved'] as bool);
+    final isCurrentlyUnsaved = _unsavedIds.contains(recipeId);
     setState(() => _updatingSaves.add(recipeId));
+
     try {
-      final succeeded = isNowSaved
+      final succeeded = isCurrentlyUnsaved
           ? await db.addSavedRecipes(recipeId)
           : await db.removeSavedRecipes(recipeId);
+
       if (!succeeded) {
         throw StateError('The saved recipe state could not be updated.');
       }
 
-      if (!isNowSaved) {
-        _reloadSavedRecipes();
-        return;
-      }
-
-      final updatedDetail = Map<String, dynamic>.from(detail)
-        ..['is_saved'] = true
-        ..['save_count'] = (detail['save_count'] as num).toInt() + 1;
-      _recipeDetails[recipeId] = Future.value(updatedDetail);
+      if (!mounted) return;
+      setState(() {
+        if (isCurrentlyUnsaved) {
+          _unsavedIds.remove(recipeId);
+        } else {
+          _unsavedIds.add(recipeId);
+        }
+      });
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -145,36 +105,31 @@ class _SavedRecipeScreenState extends State<SavedRecipeScreen> {
         context,
         MaterialPageRoute(
           builder: (context) => DetailRecipeScreen(
-            title: detail['title'] as String,
-            description: detail['description'] as String,
-            imageUrl: detail['image_url'] as String,
+            title: detail['title'],
+            description: detail['description'],
+            imageUrl: detail['image_url'],
             cookingTime: (detail['cooking_time'] as num).toInt(),
-            categoryName: detail['category'] as String,
+            categoryName: detail['category'],
             ingredients: List.from(detail['ingredients']),
-            instructions: detail['instructions'] as String,
+            instructions: detail['instructions'],
             initialLikeCount: (detail['like_count'] as num).toInt(),
             initialSaveCount: (detail['save_count'] as num).toInt(),
             initialIsLiked: detail['is_liked'] as bool,
             initialIsSaved: detail['is_saved'] as bool,
-            authorName: detail['author_name'] as String,
-            authorPhotoUrl: detail['author_image'] as String,
+            authorId: detail['author_id'],
+            authorName: detail['author_name'],
+            authorPhotoUrl: detail['author_image'],
             authorFollowers: (detail['author_follower_count'] as num).toInt(),
             initialIsFollowing: detail['is_following'] as bool,
             isOwnRecipe: detail['is_own_recipe'] as bool,
             onToggleLike: (isNowLiked) async {
-              isNowLiked
-                  ? await db.addLikeRecipes(recipeId)
-                  : await db.removeLikeRecipes(recipeId);
+              isNowLiked ? await db.addLikeRecipes(recipeId) : await db.removeLikeRecipes(recipeId);
             },
             onToggleSave: (isNowSaved) async {
-              isNowSaved
-                  ? await db.addSavedRecipes(recipeId)
-                  : await db.removeSavedRecipes(recipeId);
+              isNowSaved ? await db.addSavedRecipes(recipeId) : await db.removeSavedRecipes(recipeId);
             },
             onToggleFollow: (isNowFollowing) async {
-              isNowFollowing
-                  ? await db.addUserFollower(detail['author_id'])
-                  : await db.removeUserFollower(detail['author_id']);
+              isNowFollowing  ? await db.addUserFollower(detail['author_id']) : await db.removeUserFollower(detail['author_id']);
             },
           ),
         ),
@@ -222,51 +177,72 @@ class _SavedRecipeScreenState extends State<SavedRecipeScreen> {
               ),
               const SizedBox(height: 24),
               Expanded(
-                child: FutureBuilder<List<Map<String, dynamic>>>(
-                  future: _recipesFuture,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.hasError) {
-                      return Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                child: RefreshIndicator(
+                  color: const Color(0xFF506A57),
+                  onRefresh: _reloadSavedRecipes,
+                  child: FutureBuilder<List>(
+                    future: _recipesFuture,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (snapshot.hasError) {
+                        return ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
                           children: [
-                            const Text('Failed to load saved recipes.'),
-                            const SizedBox(height: 8),
-                            TextButton(
-                              onPressed: _reloadSavedRecipes,
-                              child: const Text('Try again'),
+                            SizedBox(
+                              height: MediaQuery.of(context).size.height * 0.5,
+                              child: Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Text('Failed to load saved recipes.'),
+                                    const SizedBox(height: 8),
+                                    TextButton(
+                                      onPressed: _reloadSavedRecipes,
+                                      child: const Text('Try again'),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ],
-                        ),
-                      );
-                    }
+                        );
+                      }
 
-                    final recipes = snapshot.data ?? [];
-                    if (recipes.isEmpty) {
-                      return const Center(
-                        child: Text(
-                          'You have no saved recipes yet.',
-                          style: TextStyle(
-                            fontFamily: 'Viga',
-                            color: Color(0xFF666B63),
-                          ),
-                        ),
-                      );
-                    }
+                      final recipes = snapshot.data ?? [];
+                      if (recipes.isEmpty) {
+                        return ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: [
+                            SizedBox(
+                              height: MediaQuery.of(context).size.height * 0.5,
+                              child: const Center(
+                                child: Text(
+                                  'You have no saved recipes yet.',
+                                  style: TextStyle(
+                                    fontFamily: 'Viga',
+                                    color: Color(0xFF666B63),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }
 
-                    return ListView.separated(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      itemCount: recipes.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 24),
-                      itemBuilder: (context, index) {
-                        final recipe = recipes[index];
-                        return _buildRecipeCard(recipe);
-                      },
-                    );
-                  },
+                      return ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.only(bottom: 16),
+                        itemCount: recipes.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 24),
+                        itemBuilder: (context, index) {
+                          final recipe = recipes[index];
+                          return _buildRecipeCard(recipe);
+                        },
+                      );
+                    },
+                  ),
                 ),
               ),
             ],
@@ -327,12 +303,12 @@ class _SavedRecipeScreenState extends State<SavedRecipeScreen> {
                         foreground: const Color(0xFF85857F),
                       ),
                       const Spacer(),
-                      _buildRecipeActions(recipeId),
+                      _buildSaveToggleButton(recipeId),
                     ],
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    recipe['title'] as String? ?? 'Untitled Recipe',
+                    recipe['title'] as String,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -342,20 +318,18 @@ class _SavedRecipeScreenState extends State<SavedRecipeScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (ingredients.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: ingredients.take(3).map((ingredient) {
-                        return _buildBadge(
-                          ingredient,
-                          background: const Color(0xFFF1F0EC),
-                          foreground: const Color(0xFF252823),
-                        );
-                      }).toList(),
-                    ),
-                  ],
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: ingredients.take(3).map((ingredient) {
+                      return _buildBadge(
+                        ingredient,
+                        background: const Color(0xFFF1F0EC),
+                        foreground: const Color(0xFF252823),
+                      );
+                    }).toList(),
+                  ),
                 ],
               ),
             ),
@@ -365,103 +339,37 @@ class _SavedRecipeScreenState extends State<SavedRecipeScreen> {
     );
   }
 
-  Widget _buildRecipeActions(String recipeId) {
-    return FutureBuilder<Map<String, dynamic>>(
-      future: _getRecipeDetail(recipeId),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return IconButton(
-            tooltip: 'Retry loading recipe actions',
-            onPressed: () {
-              setState(() {
-                _recipeDetails.remove(recipeId);
-              });
-            },
-            icon: const Icon(Icons.refresh, color: Color(0xFF666B63)),
-          );
-        }
-        if (!snapshot.hasData) {
-          return const SizedBox(
-            width: 48,
-            height: 48,
-            child: Padding(
-              padding: EdgeInsets.all(14),
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          );
-        }
+  Widget _buildSaveToggleButton(String recipeId) {
+    final isUpdating = _updatingSaves.contains(recipeId);
+    final isUnsaved = _unsavedIds.contains(recipeId);
 
-        final detail = snapshot.data!;
-        final isLiked = detail['is_liked'] as bool;
-        final isSaved = detail['is_saved'] as bool;
-        final likeCount = (detail['like_count'] as num).toInt();
-        final saveCount = (detail['save_count'] as num).toInt();
-
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildCountAction(
-              icon: isLiked ? Icons.favorite : Icons.favorite_border,
-              count: likeCount,
-              color: isLiked
-                  ? const Color(0xFFC62828)
-                  : const Color(0xFF666B63),
-              tooltip: isLiked ? 'Unlike recipe' : 'Like recipe',
-              onTap: _updatingLikes.contains(recipeId)
-                  ? null
-                  : () => _toggleLike(recipeId, detail),
-            ),
-            const SizedBox(width: 6),
-            _buildCountAction(
-              icon: isSaved ? Icons.bookmark : Icons.bookmark_border,
-              count: saveCount,
-              color: isSaved
-                  ? const Color(0xFF506A57)
-                  : const Color(0xFF666B63),
-              tooltip: isSaved ? 'Remove saved recipe' : 'Save recipe',
-              onTap: _updatingSaves.contains(recipeId)
-                  ? null
-                  : () => _toggleSaved(recipeId, detail),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildCountAction({
-    required IconData icon,
-    required int count,
-    required Color color,
-    required String tooltip,
-    required VoidCallback? onTap,
-  }) {
     return Tooltip(
-      message: tooltip,
+      message: isUnsaved ? 'Save recipe' : 'Remove saved recipe',
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
-        onTap: onTap,
+        onTap: isUpdating ? null : () => _toggleSavedRecipe(recipeId),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          padding: const EdgeInsets.all(10),
           decoration: const BoxDecoration(
             color: Color(0xFFF8F7F4),
-            borderRadius: BorderRadius.all(Radius.circular(24)),
+            shape: BoxShape.circle,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(width: 5),
-              Text(
-                '$count',
-                style: TextStyle(
-                  color: color,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+          child: isUpdating
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Color(0xFF506A57),
+                  ),
+                )
+              : Icon(
+                  isUnsaved ? Icons.bookmark_border : Icons.bookmark,
+                  color: isUnsaved
+                      ? const Color(0xFF666B63)
+                      : const Color(0xFF506A57),
+                  size: 20,
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );

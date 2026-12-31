@@ -425,6 +425,7 @@ class DatabaseManager {
     }
   }
 
+  // Method untuk mendapatkan data category
   Future<List> getDataCategorys() async {
     try {
       final result = await supabase.rpc('getdatacategorys');
@@ -466,6 +467,17 @@ class DatabaseManager {
     try {
       final response = await supabase.rpc('getsavedrecipes');
       return List.from(response ?? []);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  // Method untuk mendapatkan detail user
+  Future getDetailUser(String userId) async {
+    try {
+      final response = await supabase.rpc( 'getdetailuser', params: {'inputuser': userId} );
+
+      return Map<String, dynamic>.from(response as Map);
     } catch (e) {
       rethrow;
     }

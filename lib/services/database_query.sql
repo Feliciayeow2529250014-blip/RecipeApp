@@ -6,8 +6,8 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     username VARCHAR(40) UNIQUE NOT NULL CHECK (username ~ '^[a-zA-Z0-9._]+$'),
     fullname VARCHAR(50) NOT NULL,
     gender VARCHAR(10) NOT NULL,
-    avatar_url TEXT DEFAULT NULL,
-    bio TEXT DEFAULT NULL,
+    avatar_url TEXT DEFAULT "NULL",
+    bio TEXT DEFAULT "No Bio Added",
     location VARCHAR(2) DEFAULT 'id',
     created_at TIMESTAMP DEFAULT NOW()
 );
@@ -780,6 +780,71 @@ AS $$
     JOIN public.recipes recipe ON recipe.id = user_saved_recipes.idrecipes
     LEFT JOIN public.category category ON category.id = recipe.idcategory
     WHERE user_saved_recipes.iduser = auth.uid();
+$$;
+
+-- Function untuk mendapatkan detail user
+CREATE OR REPLACE FUNCTION public.getdetailuser(inputuser uuid)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+    current_user_id uuid := auth.uid();
+    result json;
+BEGIN
+    SELECT json_build_object(
+        'user_id', profile.id,
+        'username', profile.username,
+        'full_name', profile.fullname,
+        'avatar_url', profile.avatar_url,
+        'gender', profile.gender,
+        'bio', profile.bio,
+        'followers_count', 
+        (
+            SELECT COUNT(*) FROM public.user_followers user_follower WHERE user_follower.iduserfollowing = profile.id
+        ),
+        'following_count', (
+            SELECT COUNT(*)
+            FROM public.user_followers user_follower
+            WHERE user_follower.iduserfollower = profile.id
+        ),
+        'is_following', EXISTS (
+            SELECT 1
+            FROM public.user_followers user_follower
+            WHERE user_follower.iduserfollower = current_user_id
+            AND user_follower.iduserfollowing = profile.id
+        ),
+        'is_own_profile', (current_user_id = profile.id),
+        'recipes', COALESCE((
+            SELECT json_agg(
+                json_build_object(
+                    'id', recipe.id,
+                    'title', recipe.title,
+                    'image_url', recipe.image_url,
+                    'cooking_time', recipe.cooking_time,
+                    'category', category.name,
+                    'ingredients', COALESCE((
+                        SELECT json_agg(ingredient.name) FROM (
+                            SELECT ingredient.name
+                            FROM public.recipe_ingredients recipe_ingredient
+                            JOIN public.ingredients ingredient ON ingredient.id = recipe_ingredient.idingredients
+                            WHERE recipe_ingredient.idrecipes = recipe.id
+                            LIMIT 3
+                        ) ingredient
+                    ), '[]'::json)
+                )
+                ORDER BY recipe.created_at DESC
+            ) FROM public.recipes recipe
+            LEFT JOIN public.category category ON category.id = recipe.idcategory
+            WHERE recipe.iduser = profile.id
+        ), '[]'::json)
+    )
+    INTO result
+    FROM public.profiles profile
+    WHERE profile.id = inputuser;
+
+    RETURN result;
+END;
 $$;
 
 -- Data Category

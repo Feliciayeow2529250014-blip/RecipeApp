@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:pantrypick/services/database_manager.dart';
+import 'package:pantrypick/widgets/detail_user_screen.dart';
 
 class DetailRecipeScreen extends StatefulWidget {
   // Data Recipe
@@ -17,6 +19,7 @@ class DetailRecipeScreen extends StatefulWidget {
   final bool initialIsSaved;
 
   // Data Author
+  final String authorId;
   final String authorName;
   final String authorPhotoUrl;
   final int authorFollowers;
@@ -41,6 +44,7 @@ class DetailRecipeScreen extends StatefulWidget {
     required this.initialSaveCount,
     required this.initialIsLiked,
     required this.initialIsSaved,
+    required this.authorId,
     required this.authorName,
     required this.authorPhotoUrl,
     required this.isOwnRecipe,
@@ -67,6 +71,10 @@ class _DetailRecipeScreenState extends State<DetailRecipeScreen> {
   late int _followerCount;
   bool _isUpdatingFollow = false;
 
+  final DatabaseManager db = DatabaseManager();
+
+  
+
   @override
   void initState() {
     super.initState();
@@ -77,6 +85,92 @@ class _DetailRecipeScreenState extends State<DetailRecipeScreen> {
 
     _isFollowing = widget.initialIsFollowing;
     _followerCount = widget.authorFollowers;
+  }
+
+  // Untuk menghubungkan Detail Recipe ke Detail User
+  Future<void> _openAuthorProfile() async {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+
+    try {
+      final userDetail = await db.getDetailUser(widget.authorId);
+      if (!mounted) return;
+
+      Navigator.of(context).pop();
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => DetailUserScreen(
+            userId: userDetail['user_id'] as String,
+            username: userDetail['username'] as String,
+            fullName: userDetail['full_name'] as String,
+            photoUrl: userDetail['avatar_url'] as String,
+            gender: userDetail['gender'] as String,
+            bio: userDetail['bio'] as String,
+            followersCount: (userDetail['followers_count'] as num).toInt(),
+            followingCount: (userDetail['following_count'] as num).toInt(),
+            initialIsFollowing: userDetail['is_following'] as bool,
+            isOwnProfile: userDetail['is_own_profile'] as bool,
+            recipes: List.from(
+              (userDetail['recipes'] as List).map(
+                (e) => Map<String, dynamic>.from(e as Map),
+              ),
+            ),
+            onToggleFollow: (isNowFollowing) async {
+              isNowFollowing ? await db.addUserFollower(widget.authorId) : await db.removeUserFollower(widget.authorId);
+            },
+            onTapRecipe: (clickedRecipeId) async {
+              final detail = await db.getDetailRecipe(clickedRecipeId);
+              if (!mounted) return;
+
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => DetailRecipeScreen(
+                    authorId: detail['author_id'] as String,
+                    title: detail['title'] as String,
+                    description: detail['description'] as String,
+                    imageUrl: detail['image_url'] as String,
+                    cookingTime: (detail['cooking_time'] as num).toInt(),
+                    categoryName: detail['category'] as String,
+                    ingredients: List.from(detail['ingredients']),
+                    instructions: detail['instructions'] as String,
+                    initialLikeCount: (detail['like_count'] as num).toInt(),
+                    initialSaveCount: (detail['save_count'] as num).toInt(),
+                    initialIsLiked: detail['is_liked'] as bool,
+                    initialIsSaved: detail['is_saved'] as bool,
+                    authorName: detail['author_name'] as String,
+                    authorPhotoUrl: detail['author_image'] as String,
+                    authorFollowers: (detail['author_follower_count'] as num).toInt(),
+                    initialIsFollowing: detail['is_following'] as bool,
+                    isOwnRecipe: detail['is_own_recipe'] as bool,
+                    onToggleLike: (isNowLiked) async {
+                      isNowLiked ? await db.addLikeRecipes(clickedRecipeId) : await db.removeLikeRecipes(clickedRecipeId);
+                    },
+                    onToggleSave: (isNowSaved) async {
+                      isNowSaved ? await db.addSavedRecipes(clickedRecipeId) : await db.removeSavedRecipes(clickedRecipeId);
+                    },
+                    onToggleFollow: (isNowFollowing) async {
+                      isNowFollowing ? await db.addUserFollower(detail['author_id']) : await db.removeUserFollower(detail['author_id']);
+                    },
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      Navigator.of(context).pop();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to load user profile.')),
+      );
+    }
   }
 
   // Untuk mengubah format instruction menjadi per baris 
@@ -658,108 +752,113 @@ class _DetailRecipeScreenState extends State<DetailRecipeScreen> {
 
   // Card Author Recipe
   Widget _buildAuthorCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(23),
+      child: InkWell(
+        onTap: _openAuthorProfile,
         borderRadius: BorderRadius.circular(23),
-        border: Border.all(color: const Color(0xFFE7E4DC)),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: const Color(0xFFE8ECE6),
-            backgroundImage: NetworkImage(widget.authorPhotoUrl),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(23),
+            border: Border.all(color: const Color(0xFFE7E4DC)),
           ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: const Color(0xFFE8ECE6),
+                backgroundImage: NetworkImage(widget.authorPhotoUrl),
+              ),
+              const SizedBox(width: 12),
 
-          const SizedBox(width: 12),
-
-          // Recipe Author Detail
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Recipe Author Name
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          widget.authorName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'Viga',
-                            color: Color(0xFF252823),
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+              // Recipe Author Detail
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Recipe Author Name
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            widget.authorName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'Viga',
+                              color: Color(0xFF252823),
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
-                      ),
 
-                      // Jika author nya sama dengan orang yang membuka recipe tersebut, kasih tanda "You"
-                      if(widget.isOwnRecipe) ...[
-                        const SizedBox(width: 6),
-                        const Text(
-                          '(You)',
-                          style: TextStyle(
-                            fontFamily: 'Viga',
-                            color: Color(0xFF666B63),
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
+                        // Jika author nya sama dengan orang yang membuka recipe tersebut, kasih tanda "You"
+                        if (widget.isOwnRecipe) ...[
+                          const SizedBox(width: 6),
+                          const Text(
+                            '(You)',
+                            style: TextStyle(
+                              fontFamily: 'Viga',
+                              color: Color(0xFF666B63),
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
+
+                    const SizedBox(height: 2),
+
+                    // Recipe Author Follower
+                    Text(
+                      _formatFollowers(_followerCount),
+                      style: const TextStyle(
+                        fontFamily: 'Viga',
+                        color: Color(0xFF666B63),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+               // Jika author nya sama dengan orang yang membuka recipe tersebut, sembunyikan tombol Follow 
+              if (!widget.isOwnRecipe) ...[
+                const SizedBox(width: 12),
+                ElevatedButton(
+                  onPressed: _handleFollowTap,
+                  style: ElevatedButton.styleFrom(
+                    elevation: 0,
+                    backgroundColor: _isFollowing ? const Color(0xFFD8DCE0) : const Color(0xFF5A768C),
+                    foregroundColor: _isFollowing ? const Color(0xFF3E4448) : Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
                   ),
-
-                const SizedBox(height: 2),
-
-                // Recipe Author Follower
-                Text(
-                  _formatFollowers(_followerCount),
-                  style: const TextStyle(
-                    fontFamily: 'Viga',
-                    color: Color(0xFF666B63),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
+                  child: Text(
+                    _isFollowing ? 'Unfollow' : 'Follow',
+                    style: const TextStyle(
+                      fontFamily: 'Viga',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
-            ),
+            ],
           ),
-
-          // Jika recipe author orangnya tidak sama dengan orang yang membuka recipe tersebut
-          if(!widget.isOwnRecipe) ...[
-            const SizedBox(width: 12),
-            
-            ElevatedButton(
-              onPressed: _handleFollowTap,
-              style: ElevatedButton.styleFrom(
-                elevation: 0,
-                backgroundColor: _isFollowing ? const Color(0xFFD8DCE0) : const Color(0xFF5A768C),
-                foregroundColor: _isFollowing ? const Color(0xFF3E4448) : Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-              child: Text(
-                _isFollowing ? 'Unfollow' : 'Follow',
-                style: const TextStyle(
-                  fontFamily: 'Viga',
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ] ,
-        ],
+        ),
       ),
     );
   }
